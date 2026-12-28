@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10111b">
+<title>DM Pilot — Instagram AI Reply</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10111b;color:#f5f5fa;font:16px system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:24px 18px}
+.card{background:#1b1d2b;border:1px solid #303348;border-radius:18px;padding:18px;margin:14px 0}
+h1{font-size:27px}
+p,.muted{color:#b9bbca;line-height:1.5}
+.pill{display:inline-block;padding:5px 10px;border-radius:20px;background:#293c34;color:#9bf0bd;font-size:12px}
+button{border:0;border-radius:12px;background:#8b5cf6;color:white;font-weight:650;padding:13px 16px;font-size:15px}
+button.secondary{background:#34364a}
+textarea{width:100%;min-height:150px;background:#111321;color:white;border:1px solid #41445c;border-radius:12px;padding:12px;font:inherit}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<main>
+<span class="pill">EARLY BUILD</span>
+<h1>DM Pilot ✦</h1>
+<p>Your Instagram AI reply control panel.</p>
+
+<section class="card">
+<div class="row">
+<strong>Instagram connection</strong>
+<span id="status" class="pill">Checking…</span>
+</div>
+<p id="details" class="muted">Checking server configuration…</p>
+<button id="connect">Connect Instagram with Meta</button>
+<button id="disconnect" class="secondary" hidden>Disconnect</button>
+</section>
+
+<section class="card">
+<strong>My AI instructions</strong>
+<p class="muted">Set rules for tone, language and privacy.</p>
+<textarea id="instructions">You are my Instagram DM assistant.
+Reply naturally and briefly, matching the sender's language (Hindi or English).
+Follow my instructions and never invent facts about me.
+Never share private information, passwords or codes.
+Leave sensitive matters for me.
+If you do not know an answer, do not guess.</textarea>
+<p><button id="save">Save instructions</button>
+<span id="saved" class="muted"></span></p>
+</section>
+
+<section class="card">
+<strong>Setup status</strong>
+<p class="muted">This is an early development build. Live Instagram replies require Meta configuration, webhook subscriptions, secure token storage and an AI provider.</p>
+</section>
+
+<p class="muted">Never enter your Instagram password or OTP here.</p>
+</main>
+
+<script>
+async function refresh(){
+const r=await fetch('/api/status');
+const s=await r.json();
+document.getElementById('status').textContent=s.connected?'Connected':'Not connected';
+document.getElementById('details').textContent=s.connected?'Meta login completed.':'Meta setup '+(s.configured?'is configured.':'needs: '+s.missing.join(', '));
+document.getElementById('connect').hidden=s.connected;
+document.getElementById('disconnect').hidden=!s.connected;
+}
+document.getElementById('connect').onclick=()=>location.href='/auth/meta';
+document.getElementById('disconnect').onclick=async()=>{
+await fetch('/api/disconnect',{method:'POST'});refresh();
+};
+document.getElementById('save').onclick=async()=>{
+const r=await fetch('/api/instructions',{
+method:'POST',
+headers:{'Content-Type':'application/json'},
+body:JSON.stringify({instructions:document.getElementById('instructions').value})
+});
+document.getElementById('saved').textContent=r.ok?'Saved for this session.':'Could not save.';
+};
+refresh();
+</script>
+</body>
+</html>
