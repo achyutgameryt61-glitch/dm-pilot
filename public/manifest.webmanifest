@@ -1,0 +1,8 @@
+{
+  "name": "DM Pilot",
+  "short_name": "DM Pilot",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#10111b",
+  "theme_color": "#10111b"
+}
