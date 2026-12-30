@@ -16,7 +16,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify Android project ZIP
+      - name: Verify project ZIP
         run: |
           test -f "public/dm-pilot-dashboard-preview-v13(1).zip"
 
@@ -38,20 +38,17 @@ jobs:
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android SDK licences
-        run: |
-          set +o pipefail
-          yes | sdkmanager --licenses
-          sdkmanager --licenses
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: "true"
+          log-accepted-android-sdk-licenses: "false"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
-      - name: Build debug APK
+      - name: Build APK
         working-directory: build-source/android
         run: gradle --no-daemon assembleDebug
 
