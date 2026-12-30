@@ -1,4 +1,5 @@
 
+name
 name: Build DM Pilot Dashboard APK
 
 on:
@@ -16,13 +17,15 @@ jobs:
 
       - name: Extract Android project
         run: |
-          test -f public/dm-pilot-dashboard-preview-v13.zip
+          test -f "public/dm-pilot-dashboard-preview-v13(1).zip"
           mkdir -p build-source
-          unzip -q public/dm-pilot-dashboard-preview-v13.zip -d build-source
+          unzip -q "public/dm-pilot-dashboard-preview-v13(1).zip" -d build-source
           test -f build-source/android/settings.gradle
           test -f build-source/android/app/src/main/assets/index.html
           mkdir -p build-source/android/app/src/main/assets/assets
-          cp build-source/public/assets/app.js build-source/android/app/src/main/assets/assets/app.js
+          if [ -f build-source/public/assets/app.js ]; then
+            cp build-source/public/assets/app.js build-source/android/app/src/main/assets/assets/app.js
+          fi
 
       - name: Set up Java
         uses: actions/setup-java@v4
