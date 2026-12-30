@@ -16,20 +16,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify ZIP file
+      - name: Verify Android project ZIP
         run: |
-          echo "Checking Android project ZIP..."
-          ls -la public/
           test -f "public/dm-pilot-dashboard-preview-v13(1).zip"
 
       - name: Extract Android project
         run: |
           mkdir -p build-source
           unzip -q "public/dm-pilot-dashboard-preview-v13(1).zip" -d build-source
-          echo "Extracted project:"
-          find build-source -maxdepth 4 -type f | head -80
           test -f build-source/android/settings.gradle
           test -f build-source/android/app/src/main/assets/index.html
+          mkdir -p build-source/android/app/src/main/assets/assets
+          if [ -f build-source/public/assets/app.js ]; then
+            cp build-source/public/assets/app.js build-source/android/app/src/main/assets/assets/app.js
+          fi
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -40,6 +40,12 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Accept Android SDK licences
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses
+          sdkmanager --licenses
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -49,7 +55,7 @@ jobs:
         working-directory: build-source/android
         run: gradle --no-daemon assembleDebug
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: dm-pilot-dashboard-apk
