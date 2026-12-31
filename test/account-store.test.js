@@ -12,3 +12,39 @@ test('persistent store refuses to run without DATABASE_URL', async () => {
   }
   await closePool();
 });
+
+test('PostgreSQL pool applies the configured connection limit', async () => {
+  const previousUrl = process.env.DATABASE_URL;
+  const previousMax = process.env.DB_POOL_MAX;
+  process.env.DATABASE_URL = 'postgres://dm-pilot:test@127.0.0.1:5432/dm_pilot_test';
+  try {
+    for (const value of ['1', '20']) {
+      process.env.DB_POOL_MAX = value;
+      const pool = getPool();
+      assert.equal(pool.options.max, Number(value));
+      await closePool();
+    }
+  } finally {
+    if (previousUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousUrl;
+    if (previousMax === undefined) delete process.env.DB_POOL_MAX;
+    else process.env.DB_POOL_MAX = previousMax;
+    await closePool();
+  }
+});
+
+test('PostgreSQL pool rejects an out-of-range connection limit', async () => {
+  const previousUrl = process.env.DATABASE_URL;
+  const previousMax = process.env.DB_POOL_MAX;
+  process.env.DATABASE_URL = 'postgres://dm-pilot:test@127.0.0.1:5432/dm_pilot_test';
+  try {
+    process.env.DB_POOL_MAX = '21';
+    assert.throws(() => getPool(), /DB_POOL_MAX must be an integer between 1 and 20/);
+  } finally {
+    if (previousUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousUrl;
+    if (previousMax === undefined) delete process.env.DB_POOL_MAX;
+    else process.env.DB_POOL_MAX = previousMax;
+    await closePool();
+  }
+});
