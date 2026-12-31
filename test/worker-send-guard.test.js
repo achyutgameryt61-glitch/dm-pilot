@@ -36,3 +36,13 @@ test('worker fails expired Meta credentials before calling the AI provider', asy
   assert.ok(expiryCheck < aiGeneration, 'expiry must be checked before spending an AI request');
   assert.ok(failure < aiGeneration, 'expired token must be failed before AI generation');
 });
+
+test('worker rechecks Meta credential expiry after AI generation and before send reservation', async () => {
+  const source = await readFile(new URL('../scripts/worker.js', import.meta.url), 'utf8');
+  const aiGeneration = source.indexOf('reply = await generateInstagramReply');
+  const expiryRecheck = source.indexOf('isTokenExpired(item.account.tokenExpiresAt)', aiGeneration);
+  const sendReservation = source.indexOf('markWebhookMessageSending(item.id)', aiGeneration);
+  assert.notEqual(aiGeneration, -1, 'AI generation must exist');
+  assert.notEqual(expiryRecheck, -1, 'credential expiry must be rechecked after AI generation');
+  assert.ok(expiryRecheck < sendReservation, 'credential expiry must be checked before send reservation');
+});
