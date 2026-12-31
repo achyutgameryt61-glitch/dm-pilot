@@ -7,27 +7,30 @@
 </head>
 <body>
 <h1>Privacy Policy</h1>
-<p><strong>DM Pilot</strong><br>Effective date: 29 December 2026</p>
-<p>DM Pilot is an early-stage application being developed to help users manage Instagram messaging. This policy explains what information the current development version may process.</p>
-<h2>Current development status</h2>
-<p>DM Pilot is not yet a fully functioning automatic-reply service. The current development version may provide an Instagram connection flow, temporary session handling, and basic webhook testing. It does not currently provide a completed AI auto-reply service. Features may change as development continues.</p>
-<h2>Information that may be processed</h2>
+<p><strong>DM Pilot</strong><br>Effective date: 31 December 2026</p>
+<p>This policy describes how the DM Pilot development project may process information when an account owner uses its Instagram connection, inbox, settings, or related backend features. The project is still under development; features and data flows may change before any public release.</p>
+<h2>Information processed</h2>
 <ul>
-<li>Basic Instagram account information made available through Meta's authorized connection flow.</li>
-<li>Access or session tokens needed to test an authorized connection.</li>
-<li>Instructions that a user enters into the app.</li>
-<li>Technical information and test events received by the app's server.</li>
+<li>Instagram professional-account identifiers and usernames returned by Meta during an authorized connection.</li>
+<li>Meta user and linked Facebook Page access tokens required for authorized account operations.</li>
+<li>Incoming Instagram text messages, sender identifiers, message identifiers, and timestamps delivered to the configured webhook.</li>
+<li>Reply instructions and account settings entered by the account owner.</li>
+<li>Owner login sessions and limited technical information needed to operate, secure, and troubleshoot the service.</li>
 </ul>
 <h2>How information is used</h2>
-<p>Information is used to operate, test, secure, and improve DM Pilot's development features. We do not sell personal information.</p>
+<p>Information is used to authenticate the account owner, connect the selected Instagram professional account, receive and display eligible messages, save reply instructions, and operate and secure the service. DM Pilot does not sell personal information.</p>
+<h2>AI processing</h2>
+<p>The automated-reply worker is a separate, optional server process. Automated sending is disabled by default and the current dashboard preview does not activate it. If an operator later configures and enables the worker, eligible incoming message text and the account owner's reply instructions may be sent to the configured AI provider to generate a suggested reply. The AI provider processes that information under its own terms and privacy policy. Do not enable this feature until the provider and its data-handling terms have been reviewed.</p>
 <h2>Storage and security</h2>
-<p>The current development build may use temporary server-side sessions. It is not yet a production-grade storage system. Do not use it for sensitive information or rely on it for long-term storage. Reasonable safeguards are intended, but no internet service can guarantee absolute security.</p>
-<h2>Meta and Instagram</h2>
-<p>Instagram and Meta are third-party services. Your use of them is also governed by their own terms and policies. DM Pilot is not affiliated with or endorsed by Meta.</p>
+<p>Configured deployments use PostgreSQL for account records, settings, sessions, and the durable inbox. Meta access tokens are encrypted at rest using AES-256-GCM. Session cookies are HTTP-only and use secure transport settings in production. These safeguards reduce risk but cannot guarantee absolute security. The operator is responsible for securing the database, encryption key, application secrets, hosting account, and backups.</p>
+<h2>Third-party services</h2>
+<p>DM Pilot relies on Meta/Instagram for account authorization and messaging. If the optional AI worker is configured and enabled, it also relies on the selected AI provider. Hosting and database providers may process information to operate the service. Each provider's own terms and privacy policy apply. DM Pilot is not affiliated with or endorsed by Meta.</p>
 <h2>Retention and deletion</h2>
-<p>Because this is an early development build, information may be retained only as needed for testing or may be lost when temporary sessions end or the service restarts. For a privacy or deletion request, contact us using the email below.</p>
-<h2>Children</h2>
-<p>DM Pilot is not intended for children who are below the minimum age required to use Instagram or the applicable services in their location.</p>
+<p>Account records and inbox history may remain in the configured database until the operator deletes them or removes the database. Disconnecting an Instagram account deactivates its connection in the current implementation; it should not be assumed to erase all historical inbox records or backups. For access, correction, or deletion requests, contact the address below and identify the relevant account without sending passwords, access tokens, or one-time codes. Requests may require verification and will be handled subject to applicable law and technical backup-retention limits.</p>
+<h2>Children and eligibility</h2>
+<p>DM Pilot is not intended to bypass the minimum age or eligibility requirements of Instagram, Meta, AI providers, or applicable law. Users must meet the requirements that apply to the services they use.</p>
+<h2>Changes</h2>
+<p>This policy may be updated as the project develops. The effective date above indicates the latest revision.</p>
 <h2>Contact</h2>
 <p>Privacy questions or requests: <a href="mailto:echoframe1121@gmail.com">echoframe1121@gmail.com</a></p>
 </body></html>
