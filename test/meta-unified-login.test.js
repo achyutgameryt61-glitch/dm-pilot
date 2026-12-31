@@ -69,3 +69,20 @@ test('rejects malformed account discovery responses', async () => {
     /could not list/
   );
 });
+
+test('rejects an unsafe Meta account pagination URL before forwarding the bearer token', async () => {
+  let calls = 0;
+  await assert.rejects(listAssignedInstagramAccounts('sensitive-token', {
+    fetchImpl: async () => {
+      calls += 1;
+      return {
+        ok: true,
+        json: async () => ({
+          data: [],
+          paging: { next: 'http://graph.facebook.com/v27.0/me/assigned_instagram_accounts?after=cursor' }
+        })
+      };
+    }
+  }), /unexpected account pagination URL/);
+  assert.equal(calls, 1);
+});
