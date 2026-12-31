@@ -8,6 +8,7 @@ import { isSameOriginRequest, isValidAppOrigin } from './lib/request-security.js
 import { extractIncomingMessages } from './lib/webhook-events.js';
 import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
 import { listManagedFacebookPages, matchPageToInstagramAccount } from './lib/meta-pages.js';
+import { subscribePageToInstagramMessages } from './lib/meta-webhooks.js';
 import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, deactivateInstagramAccount, enqueueIncomingInstagramMessage } from './lib/account-store.js';
 
 const app = express();
@@ -127,8 +128,6 @@ app.get('/auth/meta/callback', async (req, res) => {
     try {
       pages = await listManagedFacebookPages(token.accessToken);
     } catch (pageError) {
-      // Connection can still be saved for dashboard access, but sending stays unavailable
-      // until Meta grants the Page permissions needed for a Page access token.
       console.warn('Linked Facebook Page access is not available for this login:', pageError.metaType || 'permission/configuration');
     }
     if (!accounts.length) {
@@ -139,6 +138,15 @@ app.get('/auth/meta/callback', async (req, res) => {
     const connectedAccounts = [];
     for (const account of accounts) {
       const page = matchPageToInstagramAccount(pages, account.id);
+      let webhookSubscribed = false;
+      if (page) {
+        try {
+          await subscribePageToInstagramMessages(page.id, page.accessToken);
+          webhookSubscribed = true;
+        } catch (webhookError) {
+          console.warn('Linked Page messaging webhook subscription failed:', webhookError.metaType || 'permission/configuration');
+        }
+      }
       await saveInstagramAccount({
         instagramUserId: account.id,
         username: account.username,
@@ -148,7 +156,12 @@ app.get('/auth/meta/callback', async (req, res) => {
         pageName: page?.name || null,
         pageAccessToken: page?.accessToken || null
       });
-      connectedAccounts.push({ ...account, pageReady: Boolean(page), pageName: page?.name || null });
+      connectedAccounts.push({
+        ...account,
+        pageReady: Boolean(page),
+        pageName: page?.name || null,
+        webhookSubscribed
+      });
     }
 
     req.session.igAccounts = connectedAccounts;
@@ -224,15 +237,10 @@ app.post('/webhook', async (req, res) => {
   if (!validWebhookSignature(req)) return res.sendStatus(403);
   try {
     const messages = extractIncomingMessages(req.body);
-    for (const message of messages) {
-      await enqueueIncomingInstagramMessage(message);
-    }
-    // Meta receives 200 only after every valid text DM has been durably queued.
-    // Queue workers and automated replies remain disabled at this stage.
+    for (const message of messages) await enqueueIncomingInstagramMessage(message);
     return res.sendStatus(200);
   } catch (error) {
     console.error('Verified webhook could not be persisted:', error.message);
-    // A non-2xx response allows Meta to retry instead of silently losing the DM.
     return res.sendStatus(503);
   }
 });
