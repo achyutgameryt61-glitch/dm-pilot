@@ -23,3 +23,10 @@ test('rejects malformed, fractional, unsafe and out-of-range settings', () => {
     /WORKER_MAX_ATTEMPTS must be an integer/
   );
 });
+test('bounds the PostgreSQL connection pool size', () => {
+  assert.equal(readBoundedInteger(undefined, { fallback: 5, min: 1, max: 20, name: 'DB_POOL_MAX' }), 5);
+  assert.equal(readBoundedInteger('12', { fallback: 5, min: 1, max: 20, name: 'DB_POOL_MAX' }), 12);
+  for (const value of ['0', '21', '2.5', 'NaN']) {
+    assert.throws(() => readBoundedInteger(value, { fallback: 5, min: 1, max: 20, name: 'DB_POOL_MAX' }), /DB_POOL_MAX must be an integer/);
+  }
+});
