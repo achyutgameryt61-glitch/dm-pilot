@@ -28,7 +28,7 @@ DM Pilot is an early-stage Instagram professional-account messaging app. The das
 ## Environment
 Copy `.env.example` to `.env` and configure:
 - `META_APP_ID` and `META_APP_SECRET`: Meta app credentials (never put these in Android/frontend code).
-- `META_CONFIG_ID`: Facebook Login for Business configuration ID used by Unified Login. The configuration must grant `pages_show_list`, `pages_read_engagement`, `pages_manage_metadata`, and `instagram_manage_messages` for Page discovery and messaging; confirm the Page has the `MESSAGING` task.
+- `META_CONFIG_ID`: Facebook Login for Business configuration ID used by Unified Login. The configuration must grant `pages_show_list`, `pages_read_engagement`, `pages_manage_metadata`, `instagram_basic`, and `instagram_manage_messages` for Page discovery and messaging; confirm the Page has the `MESSAGING` task.
 - `META_REDIRECT_URI`: exact callback URL `https://YOUR_HOST/auth/meta/callback`.
 - `APP_ORIGIN`: optional exact public origin (for example `https://YOUR_HOST`) used to validate same-origin dashboard POST requests.
 - `META_VERIFY_TOKEN`: private random string used for webhook verification.
@@ -37,7 +37,7 @@ Copy `.env.example` to `.env` and configure:
 - `SESSION_SECRET`: long random secret used to sign session cookies.
 - `META_GRAPH_VERSION`: Graph API version supported by your Meta app (default in code is v27.0).
 - `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`: private AI provider settings; never expose the key to the Android app.
-- `META_MESSAGING_GRAPH_HOST`: defaults to `graph.instagram.com` for the Instagram Send API.
+- `META_MESSAGING_GRAPH_HOST`: defaults to `graph.facebook.com` for Facebook Login for Business / Page-token messaging. Do not switch to `graph.instagram.com` unless the app is migrated to Instagram Login and its separate token/permission flow.
 
 Do not commit real secrets or share them in chat, screenshots, or source files.
 
