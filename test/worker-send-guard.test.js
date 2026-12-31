@@ -9,11 +9,11 @@ test('send reservation rechecks that the account is still active and automation 
   assert.notEqual(start, -1, 'send reservation function must exist');
   assert.notEqual(end, -1, 'send reservation function must have a clear boundary');
   const implementation = source.slice(start, end);
-  assert.match(implementation, /EXISTS\\s*\\(/i);
+  assert.match(implementation, /EXISTS\s*\(/i);
   assert.match(implementation, /instagram_accounts/i);
-  assert.match(implementation, /is_active\\s*=\\s*TRUE/i);
+  assert.match(implementation, /is_active\s*=\s*TRUE/i);
   assert.match(implementation, /account_settings/i);
-  assert.match(implementation, /automation_enabled\\s*=\\s*TRUE/i);
+  assert.match(implementation, /automation_enabled\s*=\s*TRUE/i);
 });
 
 test('worker rechecks the 24-hour reply window after AI generation and immediately before reserving a send', async () => {
