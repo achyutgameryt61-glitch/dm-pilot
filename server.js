@@ -12,7 +12,7 @@ import { extractIncomingMessages } from './lib/webhook-events.js';
 import { buildAutomationReadiness } from './lib/automation-readiness.js';
 import { applySecurityHeaders } from './lib/security-headers.js';
 import { checkDatabaseReadiness } from './lib/runtime-health.js';
-import { isValidInboxCursor } from './lib/inbox-pagination.js';
+import { isValidInboxCursor, buildInboxPage } from './lib/inbox-pagination.js';
 import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
 import { listManagedFacebookPages, matchPageToInstagramAccount } from './lib/meta-pages.js';
 import { subscribePageToInstagramMessages } from './lib/meta-webhooks.js';
@@ -340,14 +340,9 @@ app.get('/api/inbox', requireSameOrigin, async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Invalid inbox cursor.' });
     }
     const limit = Math.max(1, Math.min(100, Number.parseInt(req.query.limit, 10) || 50));
-    const messages = await getAccountInboxMessages(account.id, limit, before);
-    const hasMore = messages.length === limit;
-    return res.json({
-      ok: true,
-      messages,
-      hasMore,
-      nextCursor: hasMore ? messages[messages.length - 1].id : null
-    });
+    const rows = await getAccountInboxMessages(account.id, limit + 1, before);
+    const page = buildInboxPage(rows, limit);
+    return res.json({ ok: true, ...page });
   } catch (error) {
     console.error('Loading inbox failed:', error.message);
     return res.status(503).json({ ok: false, error: 'Could not load inbox from persistent storage.' });

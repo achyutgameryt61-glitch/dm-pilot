@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isValidInboxCursor, normalizeInboxCursor } from '../lib/inbox-pagination.js';
+import { isValidInboxCursor, normalizeInboxCursor, buildInboxPage } from '../lib/inbox-pagination.js';
 
 test('accepts positive PostgreSQL BIGINT cursors as strings', () => {
   assert.equal(normalizeInboxCursor('1'), '1');
@@ -19,4 +19,23 @@ test('rejects invalid, non-positive, and out-of-range cursors', () => {
     assert.equal(isValidInboxCursor(value), false, String(value));
     assert.throws(() => normalizeInboxCursor(value));
   }
+});
+
+
+test('builds an exact inbox page and only reports more when an extra row exists', () => {
+  const rows = Array.from({ length: 51 }, (_, index) => ({ id: String(100 - index) }));
+  const page = buildInboxPage(rows, 50);
+  assert.equal(page.messages.length, 50);
+  assert.equal(page.hasMore, true);
+  assert.equal(page.nextCursor, '51');
+
+  const finalPage = buildInboxPage(rows.slice(0, 50), 50);
+  assert.equal(finalPage.messages.length, 50);
+  assert.equal(finalPage.hasMore, false);
+  assert.equal(finalPage.nextCursor, null);
+});
+
+test('normalizes invalid page limits and safely handles empty inbox results', () => {
+  assert.deepEqual(buildInboxPage([], 50), { messages: [], hasMore: false, nextCursor: null });
+  assert.equal(buildInboxPage([{ id: '9' }, { id: '8' }], 0).messages.length, 2);
 });
