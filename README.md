@@ -33,7 +33,7 @@ Copy `.env.example` to `.env` and configure:
 - `META_REDIRECT_URI`: exact callback URL `https://YOUR_HOST/auth/meta/callback`.
 - `APP_ORIGIN`: exact public origin (for example `https://YOUR_HOST`, with no path) used to validate same-origin dashboard POST requests; required and HTTPS-only in production.
 - `META_VERIFY_TOKEN`: private random string used for webhook verification.
-- `DATABASE_URL`: PostgreSQL connection string.
+- `DATABASE_URL`: PostgreSQL connection string. TLS certificate verification is enabled by default; use `DATABASE_SSL=disable` only for a trusted local connection, or `DATABASE_SSL_REJECT_UNAUTHORIZED=false` only when a trusted hosting provider requires it.
 - `TOKEN_ENCRYPTION_KEY`: exactly 64 hexadecimal characters (32 random bytes). Keep it secret and back it up securely; losing it makes stored tokens unreadable.
 - `SESSION_SECRET`: long random secret used to sign session cookies.
 - `META_GRAPH_VERSION`: Graph API version supported by your Meta app (default in code is v27.0).
