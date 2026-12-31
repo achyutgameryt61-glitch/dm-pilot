@@ -17,7 +17,7 @@ let stopping = false;
 let busy = false;
 
 async function processOne() {
-  const item = await claimNextWebhookMessage();
+  const item = await claimNextWebhookMessage(maxAttempts);
   if (!item) return false;
 
   if (!item.account.automationEnabled || !isWithinInstagramReplyWindow(item.timestamp)) {
