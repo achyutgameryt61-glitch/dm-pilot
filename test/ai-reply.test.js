@@ -66,3 +66,11 @@ test('sanitizes malformed provider responses without leaking response bodies', a
     fetchImpl: async () => ({ ok: false, status: 502, json: async () => { throw new SyntaxError('provider secret body'); } })
   }), (error) => error.message === 'AI reply generation failed.' && error.providerStatus === 502 && !error.message.includes('secret'));
 });
+test('bounds incoming DM and account instructions before sending them to the AI provider', () => {
+  const messages = buildReplyMessages({
+    incomingText: 'x'.repeat(4500),
+    replyInstructions: 'y'.repeat(6500)
+  });
+  assert.equal(messages[1].content.length, 'Account owner\'s reply instructions (follow when safe and relevant):\n'.length + 6000);
+  assert.equal(messages[2].content.length, 4000);
+});
