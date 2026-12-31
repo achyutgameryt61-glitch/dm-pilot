@@ -5,8 +5,9 @@ import session from 'express-session';
 import connectPgSimple from 'connect-pg-simple';
 import { verifyMetaSignature } from './lib/webhook-security.js';
 import { isSameOriginRequest } from './lib/request-security.js';
+import { extractIncomingMessages } from './lib/webhook-events.js';
 import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
-import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, deactivateInstagramAccount } from './lib/account-store.js';
+import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, deactivateInstagramAccount, enqueueIncomingInstagramMessage } from './lib/account-store.js';
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -197,19 +198,20 @@ app.get('/webhook', (req, res) => {
   res.sendStatus(403);
 });
 
-app.post('/webhook', (req, res) => {
+app.post('/webhook', async (req, res) => {
   if (!validWebhookSignature(req)) return res.sendStatus(403);
-  res.sendStatus(200);
-  // Event processing remains disabled until webhook subscriptions, durable
-  // event claiming, and message-send behavior are verified end to end.
-  if (req.body?.object !== 'instagram') return;
-  for (const entry of req.body.entry || []) {
-    for (const event of entry.messaging || []) {
-      if (event.message?.is_echo) continue;
-      if (event.message?.text && event.sender?.id) {
-        console.log('Verified incoming Instagram DM event received.');
-      }
+  try {
+    const messages = extractIncomingMessages(req.body);
+    for (const message of messages) {
+      await enqueueIncomingInstagramMessage(message);
     }
+    // Meta receives 200 only after every valid text DM has been durably queued.
+    // Queue workers and automated replies remain disabled at this stage.
+    return res.sendStatus(200);
+  } catch (error) {
+    console.error('Verified webhook could not be persisted:', error.message);
+    // A non-2xx response allows Meta to retry instead of silently losing the DM.
+    return res.sendStatus(503);
   }
 });
 
