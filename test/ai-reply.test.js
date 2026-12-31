@@ -39,7 +39,12 @@ test('aborts an AI request when its timeout expires', async () => {
     apiKey: 'test',
     timeoutMs: 5,
     fetchImpl: (_url, options) => new Promise((resolve, reject) => {
-      options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+      // Keep the Node test process alive until AbortSignal.timeout fires.
+      const keepAlive = setTimeout(() => {}, 100);
+      options.signal.addEventListener('abort', () => {
+        clearTimeout(keepAlive);
+        reject(options.signal.reason);
+      }, { once: true });
     })
   }), (error) => error.name === 'TimeoutError');
 });
