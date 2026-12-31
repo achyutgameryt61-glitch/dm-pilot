@@ -102,6 +102,8 @@ test('owner authorization middleware permits only authenticated sessions or expl
 
   enabled({ session: { ownerAuthenticated: true } }, response, next);
   disabled({ session: {} }, response, next);
-  enabled({ session: undefined }, response, () => { throw new Error('missing session must be denied'); });
+  let missingSessionBlocked = false;
+  enabled({ session: undefined }, { status() { missingSessionBlocked = true; return this; }, json() { return this; } }, next);
+  assert.equal(missingSessionBlocked, true);
   assert.equal(calls, 2);
 });
