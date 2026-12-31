@@ -66,6 +66,10 @@ Do not commit real secrets or share them in chat, screenshots, or source files.
 
 - **Not yet a multi-customer SaaS:** the current schema stores one shared record per Instagram account ID and does not include a separate DM Pilot user identity or account-ownership relationship. Session account selection limits what a browser session can select, but it is not a durable tenant-ownership boundary. Do not offer this branch as a shared hosted service for unrelated customers until app-user authentication, explicit account ownership, tenant-scoped queries, and cross-tenant tests are implemented. The current disconnect operation deactivates the shared Instagram-account record, so it is also not suitable for independent customer sessions sharing the same Instagram account.
 
+## Customer ownership architecture
+
+The first distribution recommendation is a separate installation, database, and set of secrets for each buyer. The current database is not a multi-customer SaaS and has no durable DM Pilot user/workspace ownership model. See [the customer ownership decision and implementation plan](docs/architecture/customer-ownership.md) before changing authentication, account ownership, or deployment architecture.
+
 ## Hosting health checks
 - `GET /health/live` returns HTTP 200 while the Node.js process is running.
 - `GET /health/ready` returns HTTP 200 only when PostgreSQL accepts a lightweight query; otherwise it returns HTTP 503 without exposing connection details.
