@@ -27,6 +27,7 @@ test('calls OpenAI-compatible API, applies a timeout, and returns plain text', a
   });
   assert.equal(request.url, 'https://ai.example/v1/chat/completions');
   assert.equal(request.options.headers.authorization, 'Bearer test');
+  assert.equal(request.options.redirect, 'error');
   assert.equal(request.body.model, 'test-model');
   assert.ok(request.options.signal instanceof AbortSignal);
   assert.equal(request.options.signal.aborted, false);
