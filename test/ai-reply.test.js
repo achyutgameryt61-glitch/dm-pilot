@@ -55,3 +55,14 @@ test('does not expose provider error body', async () => {
     fetchImpl: async () => ({ ok: false, status: 429, json: async () => ({ error: 'secret' }) })
   }), (error) => error.message === 'AI reply generation failed.' && error.providerStatus === 429);
 });
+test('sanitizes malformed provider responses without leaking response bodies', async () => {
+  await assert.rejects(generateInstagramReply({
+    incomingText: 'Hi', apiKey: 'test',
+    fetchImpl: async () => ({ ok: true, json: async () => { throw new SyntaxError('provider secret body'); } })
+  }), (error) => error.message === 'AI provider returned an invalid response.' && !error.message.includes('secret'));
+
+  await assert.rejects(generateInstagramReply({
+    incomingText: 'Hi', apiKey: 'test',
+    fetchImpl: async () => ({ ok: false, status: 502, json: async () => { throw new SyntaxError('provider secret body'); } })
+  }), (error) => error.message === 'AI reply generation failed.' && error.providerStatus === 502 && !error.message.includes('secret'));
+});
