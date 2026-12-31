@@ -39,8 +39,8 @@ test('worker marks missing linked Page credentials as a terminal configuration f
 
 test('worker completes an inbox item when send reservation is declined', async () => {
   const source = await readFile(new URL('../scripts/worker.js', import.meta.url), 'utf8');
-  const reservation = source.indexOf('if (!await markWebhookMessageSending(item.id))');
-  const completion = source.indexOf('await completeWebhookMessage(item.id);', reservation);
+  const reservation = source.indexOf('if (!await markWebhookMessageSending(item.id, item.attempts))');
+  const completion = source.indexOf('await completeWebhookMessage(item.id, { expectedAttempt: item.attempts });', reservation);
   const sendCall = source.indexOf('await sendInstagramTextMessage', reservation);
   assert.notEqual(reservation, -1, 'send reservation guard must exist');
   assert.notEqual(completion, -1, 'declined reservation must clear the inbox lease');
