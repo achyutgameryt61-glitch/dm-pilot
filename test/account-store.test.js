@@ -52,14 +52,15 @@ test('PostgreSQL pool rejects an out-of-range connection limit', async () => {
   }
 });
 
-test('claimed inbox items with undecryptable credentials are failed instead of retried forever', async () => {
+test('claimed inbox items with undecryptable Page credentials are failed instead of retried forever', async () => {
   const source = await readFile(new URL('../lib/account-store.js', import.meta.url), 'utf8');
   const start = source.indexOf('export async function claimNextWebhookMessage');
   const end = source.indexOf('\nexport async function completeWebhookMessage', start);
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   const implementation = source.slice(start, end);
-  assert.match(implementation, /try\s*\{[\s\S]*decryptToken\(account\.encrypted_access_token\)/);
+  assert.match(implementation, /decryptToken\(account\.encrypted_page_access_token\)/);
+  assert.doesNotMatch(implementation, /decryptToken\(account\.encrypted_access_token\)/, 'worker must not depend on the unused user token');
   assert.match(implementation, /status = 'failed'[\s\S]*Stored Meta credentials could not be decrypted/);
   assert.match(implementation, /return null;/);
 });
@@ -85,6 +86,6 @@ test('claim-time account and credential failures are fenced to the claimed attem
   assert.notEqual(end, -1);
   const implementation = source.slice(start, end);
   const fencedFailureUpdates = implementation.match(/WHERE id = \$1 AND status = 'processing' AND attempts = \$2/g) || [];
-  assert.equal(fencedFailureUpdates.length, 2, 'both claim-time failure updates must compare the attempt number');
+  assert.equal(fencedFailureUpdates.length, 2, 'all claim-time failure updates must compare the attempt number');
   assert.match(implementation, /\[row\.id, row\.attempts\]/);
 });
