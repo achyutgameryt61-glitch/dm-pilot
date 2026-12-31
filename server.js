@@ -7,6 +7,7 @@ import { verifyMetaSignature } from './lib/webhook-security.js';
 import { isSameOriginRequest, isValidAppOrigin } from './lib/request-security.js';
 import { extractIncomingMessages } from './lib/webhook-events.js';
 import { buildAutomationReadiness } from './lib/automation-readiness.js';
+import { applySecurityHeaders } from './lib/security-headers.js';
 import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
 import { listManagedFacebookPages, matchPageToInstagramAccount } from './lib/meta-pages.js';
 import { subscribePageToInstagramMessages } from './lib/meta-webhooks.js';
@@ -23,6 +24,10 @@ if (process.env.NODE_ENV === 'production' && !isValidAppOrigin(process.env.APP_O
 }
 
 app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  applySecurityHeaders(res, { production: process.env.NODE_ENV === 'production' });
+  next();
+});
 app.use(express.json({
   limit: '1mb',
   verify: (req, res, buffer) => { req.rawBody = Buffer.from(buffer); }
