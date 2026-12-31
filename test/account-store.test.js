@@ -75,3 +75,16 @@ test('inactive Instagram accounts clear their processing lease when inbox items 
   assert.match(implementation, /SET status = 'failed', claimed_at = NULL,[\s\S]*Instagram account is no longer active/);
   assert.match(implementation, /WHERE id = \$1 AND status = 'processing'/);
 });
+
+
+test('claim-time account and credential failures are fenced to the claimed attempt', async () => {
+  const source = await readFile(new URL('../lib/account-store.js', import.meta.url), 'utf8');
+  const start = source.indexOf('export async function claimNextWebhookMessage');
+  const end = source.indexOf('export async function completeWebhookMessage', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const implementation = source.slice(start, end);
+  const fencedFailureUpdates = implementation.match(/WHERE id = \\$1 AND status = 'processing' AND attempts = \\$2/g) || [];
+  assert.equal(fencedFailureUpdates.length, 2, 'both claim-time failure updates must compare the attempt number');
+  assert.match(implementation, /\[row\.id, row\.attempts\]/);
+});
