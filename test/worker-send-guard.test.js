@@ -26,13 +26,13 @@ test('worker rechecks the 24-hour reply window after AI generation and immediate
   assert.ok(secondWindowCheck < sendReservation, 'reply window recheck must happen before send reservation');
 });
 
-test('worker marks missing linked Page credentials as a terminal configuration failure', async () => {
+test('worker marks missing Instagram credentials as a terminal configuration failure', async () => {
   const source = await readFile(new URL('../scripts/worker.js', import.meta.url), 'utf8');
-  const guard = source.indexOf("if (!item.account.pageId || !item.account.pageAccessToken)");
+  const guard = source.indexOf("if (!item.account.accessToken)");
   const failure = source.indexOf('failWebhookMessageProcessing(item.id', guard);
   const aiGeneration = source.indexOf('reply = await generateInstagramReply');
-  assert.notEqual(guard, -1, 'linked Page credentials must be checked');
-  assert.notEqual(failure, -1, 'missing Page credentials must be marked failed');
+  assert.notEqual(guard, -1, 'Instagram access token must be checked');
+  assert.notEqual(failure, -1, 'missing Instagram credentials must be marked failed');
   assert.ok(failure < aiGeneration, 'missing Page credentials must be handled before AI generation');
 });
 
