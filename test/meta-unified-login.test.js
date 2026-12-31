@@ -34,6 +34,7 @@ test('exchanges code through Graph API and returns only normalized token data', 
   assert.equal(requested.url.searchParams.get('code'), 'one-time-code');
   assert.ok(requested.options.signal instanceof AbortSignal);
   assert.equal(requested.options.method, 'GET');
+  assert.equal(requested.options.redirect, 'error');
   assert.deepEqual(result, { accessToken: 'private-token', tokenType: 'bearer', expiresIn: 3600 });
 });
 
