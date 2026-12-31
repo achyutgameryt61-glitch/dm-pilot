@@ -57,6 +57,14 @@ async function processOne() {
     return true;
   }
 
+  // AI generation can take time; recheck the standard window immediately
+  // before reserving a Meta send so a reply cannot cross the 24-hour limit.
+  if (!isWithinInstagramReplyWindow(item.timestamp)) {
+    await completeWebhookMessage(item.id);
+    console.info('DM skipped because its Instagram reply window expired during AI generation.');
+    return true;
+  }
+
   if (!await markWebhookMessageSending(item.id)) {
     console.error('DM worker could not reserve the send attempt.');
     return true;
