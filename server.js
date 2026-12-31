@@ -6,6 +6,7 @@ import connectPgSimple from 'connect-pg-simple';
 import { verifyMetaSignature } from './lib/webhook-security.js';
 import { isSameOriginRequest, isValidAppOrigin } from './lib/request-security.js';
 import { extractIncomingMessages } from './lib/webhook-events.js';
+import { buildAutomationReadiness } from './lib/automation-readiness.js';
 import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
 import { listManagedFacebookPages, matchPageToInstagramAccount } from './lib/meta-pages.js';
 import { subscribePageToInstagramMessages } from './lib/meta-webhooks.js';
@@ -250,6 +251,19 @@ app.get('/api/analytics', requireSameOrigin, async (req, res) => {
   } catch (error) {
     console.error('Loading analytics failed:', error.message);
     return res.status(503).json({ ok: false, error: 'Could not load analytics from persistent storage.' });
+  }
+});
+
+app.get('/api/automation/status', requireSameOrigin, async (req, res) => {
+  if (!req.session.igAccountId) return res.status(401).json({ ok: false, error: 'Connect and select an Instagram account first.' });
+  try {
+    const account = await getInstagramAccount(req.session.igAccountId);
+    if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
+    const settings = await getAccountSettings(account.id);
+    return res.json({ ok: true, readiness: buildAutomationReadiness({ account, settings }) });
+  } catch (error) {
+    console.error('Loading automation readiness failed:', error.message);
+    return res.status(503).json({ ok: false, error: 'Could not load automation readiness.' });
   }
 });
 
