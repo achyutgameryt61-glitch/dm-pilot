@@ -37,6 +37,9 @@ test('rejects cross-origin, cross-site, malformed, and untrusted missing-origin 
   assert.equal(isSameOriginRequest({ origin: 'https://attacker.example', expectedOrigin }), false);
   assert.equal(isSameOriginRequest({ origin: 'https://dm-pilot.example', secFetchSite: 'cross-site', expectedOrigin }), false);
   assert.equal(isSameOriginRequest({ origin: 'null', expectedOrigin }), false);
+  assert.equal(isSameOriginRequest({ origin: 'https://dm-pilot.example/path', expectedOrigin }), false);
+  assert.equal(isSameOriginRequest({ origin: 'https://user@dm-pilot.example', expectedOrigin }), false);
+  assert.equal(isSameOriginRequest({ origin: 'https://dm-pilot.example/', expectedOrigin }), false);
   assert.equal(isSameOriginRequest({ origin: 'https://dm-pilot.example', expectedOrigin: 'https://dm-pilot.example/path' }), false);
   assert.equal(isSameOriginRequest({ expectedOrigin }), false);
   assert.equal(isSameOriginRequest({ expectedOrigin, secFetchSite: 'cross-site' }), false);
