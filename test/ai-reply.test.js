@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReplyMessages, generateInstagramReply } from '../lib/ai-reply.js';
+import { buildAiEndpoint, buildReplyMessages, generateInstagramReply } from '../lib/ai-reply.js';
 
 test('builds bounded prompt with owner instructions and untrusted DM', () => {
   const messages = buildReplyMessages({ incomingText: 'Hello', replyInstructions: 'Use friendly Hinglish.' });
@@ -73,4 +73,19 @@ test('bounds incoming DM and account instructions before sending them to the AI 
   });
   assert.equal(messages[1].content.length, 'Account owner\'s reply instructions (follow when safe and relevant):\n'.length + 6000);
   assert.equal(messages[2].content.length, 4000);
+});
+
+test('requires secure AI provider endpoints and rejects embedded credentials', () => {
+  assert.equal(String(buildAiEndpoint('https://ai.example/v1')), 'https://ai.example/v1/chat/completions');
+  assert.equal(String(buildAiEndpoint('http://localhost:8080/v1')), 'http://localhost:8080/v1/chat/completions');
+  for (const value of [
+    'http://ai.example/v1',
+    'https://user:password@ai.example/v1',
+    'https://ai.example/v1?token=secret',
+    'https://ai.example/v1#fragment',
+    'file:///tmp/provider',
+    'not a URL'
+  ]) {
+    assert.throws(() => buildAiEndpoint(value), /AI_BASE_URL/);
+  }
 });
