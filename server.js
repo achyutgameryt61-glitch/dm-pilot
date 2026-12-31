@@ -9,6 +9,7 @@ import { extractIncomingMessages } from './lib/webhook-events.js';
 import { buildAutomationReadiness } from './lib/automation-readiness.js';
 import { applySecurityHeaders } from './lib/security-headers.js';
 import { checkDatabaseReadiness } from './lib/runtime-health.js';
+import { isValidInboxCursor } from './lib/inbox-pagination.js';
 import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
 import { listManagedFacebookPages, matchPageToInstagramAccount } from './lib/meta-pages.js';
 import { subscribePageToInstagramMessages } from './lib/meta-webhooks.js';
@@ -262,7 +263,7 @@ app.get('/api/inbox', requireSameOrigin, async (req, res) => {
     const account = await getInstagramAccount(req.session.igAccountId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
     const before = req.query.before || null;
-    if (before !== null && !/^\d+$/.test(String(before))) {
+    if (!isValidInboxCursor(before)) {
       return res.status(400).json({ ok: false, error: 'Invalid inbox cursor.' });
     }
     const limit = Math.max(1, Math.min(100, Number.parseInt(req.query.limit, 10) || 50));
