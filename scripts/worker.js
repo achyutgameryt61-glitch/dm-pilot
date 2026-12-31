@@ -4,6 +4,7 @@ import {
   claimNextWebhookMessage,
   completeWebhookMessage,
   retryWebhookMessage,
+  failWebhookMessageProcessing,
   markWebhookMessageSending,
   failWebhookMessageSend,
   expireUncertainWebhookSends,
@@ -36,8 +37,8 @@ async function processOne() {
     return true;
   }
   if (!item.account.pageId || !item.account.pageAccessToken) {
-    const result = await retryWebhookMessage(item.id, new Error('Linked Facebook Page access is missing; check Meta Page permissions.'), maxAttempts);
-    console.error('DM send is unavailable without a linked Page access token:', result?.status || 'unknown');
+    await failWebhookMessageProcessing(item.id, new Error('Linked Facebook Page access is missing; reconnect the Instagram account with Page messaging permissions.'));
+    console.error('DM skipped because linked Page messaging credentials are missing; reconnect is required.');
     return true;
   }
   let reply;
