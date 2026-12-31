@@ -56,7 +56,10 @@ async function processOne() {
     return true;
   }
   if (!await markWebhookMessageSending(item.id)) {
-    console.error('DM worker could not reserve the send attempt.');
+    // Automation may have been disabled while the AI request was running.
+    // Clear the lease instead of leaving this item processing until timeout.
+    await completeWebhookMessage(item.id);
+    console.info('DM skipped because automation was disabled or the message was no longer eligible to send.');
     return true;
   }
   try {
