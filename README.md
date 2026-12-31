@@ -6,13 +6,14 @@ DM Pilot is an early-stage Instagram professional-account messaging app. The das
 - Meta Unified Login authorization using a Facebook Login for Business `config_id`.
 - OAuth state validation and server-side authorization-code exchange.
 - Instagram account discovery through `/me/assigned_instagram_accounts`.
+- Linked Facebook Page discovery through `/me/accounts`, matching the Instagram professional account and requiring the Page `MESSAGING` task.
 - PostgreSQL storage for connected accounts and reply instructions.
-- AES-256-GCM encryption for access tokens at rest.
+- AES-256-GCM encryption for both account and linked Page access tokens at rest.
 - Meta webhook signature verification, PostgreSQL-backed OAuth sessions, and a durable webhook-event deduplication table.
 - A durable PostgreSQL webhook inbox: verified text DMs are queued before Meta receives HTTP 200, and duplicate message IDs are ignored.
 - Concurrency-safe inbox leasing, completion, crash recovery, and bounded retries.
 - An OpenAI-compatible reply generator that applies account instructions while treating incoming DMs as untrusted content.
-- An Instagram text Send API client using the Facebook Graph host for this Unified Login flow, bearer-token auth, and a standard 24-hour reply-window guard.
+- An Instagram text Send API client using the linked Page ID and Page access token, `messaging_type=RESPONSE`, bearer-token auth, and a standard 24-hour reply-window guard.
 - Send attempts are reserved before calling Meta; ambiguous send outcomes are not automatically retried, reducing duplicate-reply risk.
 - A separately started worker (`npm run start:worker`) that processes queued DMs only when the account's `automation_enabled` setting is true; that setting defaults to false.
 - A migration runner that applies numbered SQL migrations once, with transaction and rollback support.
@@ -27,7 +28,7 @@ DM Pilot is an early-stage Instagram professional-account messaging app. The das
 ## Environment
 Copy `.env.example` to `.env` and configure:
 - `META_APP_ID` and `META_APP_SECRET`: Meta app credentials (never put these in Android/frontend code).
-- `META_CONFIG_ID`: Facebook Login for Business configuration ID used by Unified Login.
+- `META_CONFIG_ID`: Facebook Login for Business configuration ID used by Unified Login. The configuration must grant `pages_show_list`, `pages_read_engagement`, `pages_manage_metadata`, and `instagram_manage_messages` for Page discovery and messaging; confirm the Page has the `MESSAGING` task.
 - `META_REDIRECT_URI`: exact callback URL `https://YOUR_HOST/auth/meta/callback`.
 - `APP_ORIGIN`: optional exact public origin (for example `https://YOUR_HOST`) used to validate same-origin dashboard POST requests.
 - `META_VERIFY_TOKEN`: private random string used for webhook verification.
@@ -50,7 +51,7 @@ Do not commit real secrets or share them in chat, screenshots, or source files.
 - This branch is under development and is not deployed to the live Render service.
 - The database and secrets must be configured before OAuth can save accounts.
 - Multiple shared Instagram accounts are stored; the backend exposes an account-selection endpoint.
-- The worker is a separate process and is not started by the web server. Do not deploy/start it until Meta permissions, token type, endpoint access, webhook subscription, and real-account end-to-end behavior are verified. Automation remains false by default.
+- The worker is a separate process and is not started by the web server. Do not deploy/start it until Meta permissions, linked Page token discovery, webhook subscription, and real-account end-to-end behavior are verified. If Page permissions are missing, the Instagram account can connect but sending remains unavailable. Automation remains false by default.
 - Meta app review / business verification and Advanced Access may be required for accounts outside app-role testers.
 - Hosting/database providers may have free-tier limits, sleep behavior, or expiration policies; verify retention before using real customer data.
 
