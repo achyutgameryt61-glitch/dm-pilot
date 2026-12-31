@@ -38,3 +38,34 @@ test('requires a Page token and rejects provider errors', async () => {
     fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({ error: { code: 10 } }) })
   }), (error) => error.message === 'Meta Instagram message send failed.' && error.metaCode === 10);
 });
+
+
+test('rejects messages outside the supported reply window', () => {
+  const now = 2_000_000_000_000;
+  assert.equal(isWithinInstagramReplyWindow(now - 24 * 60 * 60 * 1000, now), true);
+  assert.equal(isWithinInstagramReplyWindow(now - 24 * 60 * 60 * 1000 - 1, now), false);
+  assert.equal(isWithinInstagramReplyWindow(now + 5 * 60 * 1000 + 1, now), false);
+  assert.equal(isWithinInstagramReplyWindow(0, now), false);
+  assert.equal(isWithinInstagramReplyWindow(null, now), false);
+});
+
+test('rejects unsafe reply content and invalid Graph API hosts before sending', async () => {
+  const base = { pageId: 'p', recipientId: 'u', pageAccessToken: 't' };
+  await assert.rejects(sendInstagramTextMessage({ ...base, text: '   ' }), /non-empty Instagram reply/);
+  await assert.rejects(sendInstagramTextMessage({ ...base, text: 'x'.repeat(1001) }), /1000 characters/);
+  await assert.rejects(sendInstagramTextMessage({ ...base, text: 'Hello', graphHost: 'example.com/path' }), /Invalid Meta Graph API host/);
+});
+
+test('uses a bounded request timeout for Meta message sends', async () => {
+  let receivedSignal;
+  await sendInstagramTextMessage({
+    pageId: 'p', recipientId: 'u', pageAccessToken: 't', text: 'Hello',
+    timeoutMs: 1234,
+    fetchImpl: async (_url, options) => {
+      receivedSignal = options.signal;
+      return { ok: true, json: async () => ({ message_id: 'out-2' }) };
+    }
+  });
+  assert.ok(receivedSignal instanceof AbortSignal);
+  assert.equal(receivedSignal.aborted, false);
+});
