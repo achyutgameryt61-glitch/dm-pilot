@@ -30,7 +30,7 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
     });
 
     const restored = await getInstagramAccount(instagramUserId);
-    assert.equal(restored.accessToken, 'user-token-secret');
+    assert.equal(restored.accessToken, 'unified-login-token-secret');
 
     await saveAccountSettings(account.id, {
       replyInstructions: 'Reply politely.',
