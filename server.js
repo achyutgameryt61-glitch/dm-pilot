@@ -405,10 +405,26 @@ app.get('/webhook', (req, res) => {
 });
 
 app.post('/webhook', async (req, res) => {
-  if (!validWebhookSignature(req)) return res.sendStatus(403);
+  if (!validWebhookSignature(req)) {
+    console.warn('Rejected Instagram webhook: signature verification failed.');
+    return res.sendStatus(403);
+  }
   try {
     const messages = extractIncomingMessages(req.body);
-    for (const message of messages) await enqueueIncomingInstagramMessage(message);
+    let stored = 0;
+    let unknownAccounts = 0;
+    for (const message of messages) {
+      const result = await enqueueIncomingInstagramMessage(message);
+      if (result?.status === 'unknown_account') unknownAccounts += 1;
+      else stored += 1;
+    }
+    console.info('Instagram webhook processed:', JSON.stringify({
+      object: req.body?.object || null,
+      entries: Array.isArray(req.body?.entry) ? req.body.entry.length : 0,
+      extractedMessages: messages.length,
+      storedMessages: stored,
+      unknownAccountMessages: unknownAccounts
+    }));
     return res.sendStatus(200);
   } catch (error) {
     console.error('Verified webhook could not be persisted:', error.message);
