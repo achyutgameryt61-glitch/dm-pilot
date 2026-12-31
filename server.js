@@ -271,7 +271,7 @@ app.get('/auth/meta/callback', async (req, res) => {
     await saveSession(req);
     res.redirect('/?connected=1');
   } catch (error) {
-    console.error('Unified Login callback failed:', error.metaType || error.message);
+    console.error('Instagram Unified Login callback failed:', error.metaType || error.message);
     res.status(500).send('Instagram connection failed. Check Meta configuration and server setup, then try again.');
   }
 });
