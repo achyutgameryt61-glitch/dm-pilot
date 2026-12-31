@@ -2,9 +2,10 @@ import 'dotenv/config';
 import { randomBytes } from 'node:crypto';
 import express from 'express';
 import session from 'express-session';
+import connectPgSimple from 'connect-pg-simple';
 import { verifyMetaSignature } from './lib/webhook-security.js';
 import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
-import { saveInstagramAccount, getInstagramAccount, saveAccountSettings, deactivateInstagramAccount } from './lib/account-store.js';
+import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, deactivateInstagramAccount } from './lib/account-store.js';
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -19,7 +20,18 @@ app.use(express.json({
   verify: (req, res, buffer) => { req.rawBody = Buffer.from(buffer); }
 }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+const PgSession = connectPgSimple(session);
+const sessionStore = process.env.DATABASE_URL
+  ? new PgSession({
+      pool: getPool(),
+      tableName: 'user_sessions',
+      createTableIfMissing: true,
+      pruneSessionInterval: 15 * 60
+    })
+  : undefined;
+
 app.use(session({
+  ...(sessionStore ? { store: sessionStore } : {}),
   name: 'dm_pilot.sid',
   secret: process.env.SESSION_SECRET || randomBytes(32).toString('hex'),
   resave: false,
