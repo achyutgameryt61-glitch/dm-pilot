@@ -13,6 +13,7 @@ DM Pilot is an early-stage Instagram professional-account messaging app. The das
 - Concurrency-safe inbox leasing, completion, crash recovery, and bounded retries.
 - An OpenAI-compatible reply generator that applies account instructions while treating incoming DMs as untrusted content.
 - An Instagram text Send API client with bearer-token auth and a standard 24-hour reply-window guard.
+- Send attempts are reserved before calling Meta; ambiguous send outcomes are not automatically retried, reducing duplicate-reply risk.
 - A separately started worker (`npm run start:worker`) that processes queued DMs only when the account's `automation_enabled` setting is true; that setting defaults to false.
 - A migration runner that applies numbered SQL migrations once, with transaction and rollback support.
 - Automated replies remain disabled until webhook subscription, message handling, AI generation, sending, and end-to-end tests are complete.
