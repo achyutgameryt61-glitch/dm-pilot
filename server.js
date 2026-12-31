@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import express from 'express';
 import session from 'express-session';
+import { verifyMetaSignature } from './lib/webhook-security.js';
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -37,13 +38,7 @@ function configMissing() {
 }
 
 function validWebhookSignature(req) {
-  const secret = process.env.META_APP_SECRET;
-  const header = req.get('x-hub-signature-256') || '';
-  if (!secret || !req.rawBody || !/^sha256=[a-f0-9]{64}$/i.test(header)) return false;
-
-  const received = Buffer.from(header.slice(7), 'hex');
-  const expected = createHmac('sha256', secret).update(req.rawBody).digest();
-  return received.length === expected.length && timingSafeEqual(received, expected);
+  return verifyMetaSignature(req.rawBody, req.get('x-hub-signature-256'), process.env.META_APP_SECRET);
 }
 
 app.get('/api/status', (req, res) => {
