@@ -12,7 +12,7 @@ DM Pilot is an early-stage Instagram professional-account messaging app. The das
 - Meta webhook signature verification, PostgreSQL-backed OAuth sessions, and a durable webhook-event deduplication table.
 - A durable PostgreSQL webhook inbox: verified text DMs are queued before Meta receives HTTP 200, and duplicate message IDs are ignored.
 - Concurrency-safe inbox leasing, completion, crash recovery, and bounded retries with exponential backoff for AI-processing failures.
-- An OpenAI-compatible reply generator that applies account instructions while treating incoming DMs as untrusted content.
+- An OpenAI-compatible reply generator that applies account instructions while treating incoming DMs as untrusted content; AI requests have a 20-second timeout.
 - An Instagram text Send API client using the linked Page ID and Page access token, `messaging_type=RESPONSE`, bearer-token auth, and a standard 24-hour reply-window guard.
 - Send attempts are reserved before calling Meta; ambiguous send outcomes are not automatically retried, reducing duplicate-reply risk.
 - A separately started worker (`npm run start:worker`) that processes queued DMs only when the account's `automation_enabled` setting is true; that setting defaults to false.
@@ -36,7 +36,7 @@ Copy `.env.example` to `.env` and configure:
 - `TOKEN_ENCRYPTION_KEY`: exactly 64 hexadecimal characters (32 random bytes). Keep it secret and back it up securely; losing it makes stored tokens unreadable.
 - `SESSION_SECRET`: long random secret used to sign session cookies.
 - `META_GRAPH_VERSION`: Graph API version supported by your Meta app (default in code is v27.0).
-- `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`: private AI provider settings; never expose the key to the Android app.
+- `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`: private AI provider settings; never expose the key to the Android app. AI calls time out after 20 seconds.
 - `META_MESSAGING_GRAPH_HOST`: defaults to `graph.facebook.com` for Facebook Login for Business / Page-token messaging. Do not switch to `graph.instagram.com` unless the app is migrated to Instagram Login and its separate token/permission flow.
 
 Do not commit real secrets or share them in chat, screenshots, or source files.
