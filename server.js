@@ -130,6 +130,7 @@ app.get('/api/owner/status', requireSameOrigin, (req, res) => {
 });
 
 app.post('/api/owner/login', requireSameOrigin, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
   if (!ownerPasswordHash) return res.status(503).json({ ok: false, error: 'Owner authentication is not configured.' });
   const attempt = loginLimiter.check(req.ip || 'unknown');
   if (!attempt.allowed) {
@@ -167,6 +168,7 @@ app.use('/api', requireOwnerAuth);
 app.use('/auth', requireOwnerAuth);
 
 app.post('/api/owner/logout', requireSameOrigin, (req, res) => {
+  res.set('Cache-Control', 'no-store');
   req.session.destroy((error) => {
     if (error) return res.status(500).json({ ok: false, error: 'Could not end the owner session.' });
     res.clearCookie('dm_pilot.sid');
@@ -309,14 +311,17 @@ app.post('/api/accounts/select', requireSameOrigin, async (req, res) => {
 app.post('/api/disconnect', requireSameOrigin, async (req, res) => {
   try {
     if (req.session.igAccountId) await deactivateInstagramAccount(req.session.igAccountId);
-    req.session.destroy((error) => {
-      if (error) return res.status(500).json({ ok: false });
-      res.clearCookie('dm_pilot.sid');
-      res.json({ ok: true });
-    });
+    // Disconnect only the Instagram connection. Keep the DM Pilot owner session
+    // alive so removing an account does not unexpectedly sign out the installer.
+    req.session.igAccountId = null;
+    req.session.igUsername = null;
+    req.session.igAccounts = [];
+    req.session.oauthState = null;
+    await saveSession(req);
+    return res.json({ ok: true });
   } catch (error) {
     console.error('Disconnect failed:', error.message);
-    res.status(503).json({ ok: false });
+    return res.status(503).json({ ok: false });
   }
 });
 
