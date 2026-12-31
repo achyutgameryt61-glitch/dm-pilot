@@ -7,6 +7,7 @@ import connectPgSimple from 'connect-pg-simple';
 import { verifyMetaSignature } from './lib/webhook-security.js';
 import { getVerifiedWebhookChallenge } from './lib/meta-webhook-verification.js';
 import { isSameOriginRequest, isValidAppOrigin, isValidMetaRedirectUri } from './lib/request-security.js';
+import { validateMetaGraphVersion } from './lib/meta-graph.js';
 import { extractIncomingMessages } from './lib/webhook-events.js';
 import { buildAutomationReadiness } from './lib/automation-readiness.js';
 import { applySecurityHeaders } from './lib/security-headers.js';
@@ -21,6 +22,7 @@ const app = express();
 const port = process.env.PORT || 3000;
 // HTTPS app origins are treated as production even if the host omits NODE_ENV.
 const isProduction = process.env.NODE_ENV === 'production' || /^https:\/\//i.test(process.env.APP_ORIGIN || '');
+validateMetaGraphVersion(process.env.META_GRAPH_VERSION || 'v27.0');
 
 if (isProduction && !process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL must be set in production; in-memory sessions and storage are not production-safe.');
