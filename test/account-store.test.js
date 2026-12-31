@@ -84,7 +84,7 @@ test('claim-time account and credential failures are fenced to the claimed attem
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   const implementation = source.slice(start, end);
-  const fencedFailureUpdates = implementation.match(/WHERE id = \\$1 AND status = 'processing' AND attempts = \\$2/g) || [];
+  const fencedFailureUpdates = implementation.match(/WHERE id = \$1 AND status = 'processing' AND attempts = \$2/g) || [];
   assert.equal(fencedFailureUpdates.length, 2, 'both claim-time failure updates must compare the attempt number');
   assert.match(implementation, /\[row\.id, row\.attempts\]/);
 });
