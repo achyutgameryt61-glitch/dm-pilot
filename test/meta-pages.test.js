@@ -46,3 +46,20 @@ test('rejects malformed Page discovery and missing user token', async () => {
   }), /could not list Facebook Pages/);
   await assert.rejects(listManagedFacebookPages(''), /required/);
 });
+
+test('rejects an unsafe Meta Page pagination URL before forwarding the bearer token', async () => {
+  let calls = 0;
+  await assert.rejects(listManagedFacebookPages('sensitive-token', {
+    fetchImpl: async () => {
+      calls += 1;
+      return {
+        ok: true,
+        json: async () => ({
+          data: [],
+          paging: { next: 'https://user@graph.facebook.com/v27.0/me/accounts?after=cursor' }
+        })
+      };
+    }
+  }), /unexpected Page pagination URL/);
+  assert.equal(calls, 1);
+});
