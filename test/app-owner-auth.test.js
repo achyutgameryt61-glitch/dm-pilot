@@ -114,8 +114,7 @@ test('OAuth session rotation preserves the authenticated DM Pilot owner', async 
       ownerAuthenticated: true,
       oauthState: 'one-time-state',
       regenerate(callback) {
-        this.ownerAuthenticated = undefined;
-        this.oauthState = undefined;
+        req.session = {};
         callback(null);
       }
     }
@@ -129,7 +128,7 @@ test('OAuth session rotation does not promote an unauthenticated session', async
   const req = {
     session: {
       regenerate(callback) {
-        this.oauthState = undefined;
+        req.session = {};
         callback(null);
       }
     }
