@@ -134,7 +134,9 @@ app.get('/api/owner/status', requireSameOrigin, (req, res) => {
 app.post('/api/owner/login', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!ownerPasswordHash) return res.status(503).json({ ok: false, error: 'Owner authentication is not configured.' });
-  const attempt = loginLimiter.check(req.ip || 'unknown');
+  // Consume a slot synchronously before expensive scrypt work so parallel
+  // requests from one IP cannot all race through the pre-check.
+  const attempt = loginLimiter.consumeAttempt(req.ip || 'unknown');
   if (!attempt.allowed) {
     res.set('Retry-After', String(attempt.retryAfterSeconds));
     return res.status(429).json({ ok: false, error: 'Too many login attempts. Please wait before trying again.' });
@@ -149,9 +151,7 @@ app.post('/api/owner/login', requireSameOrigin, async (req, res) => {
     return res.status(503).json({ ok: false, error: 'Owner login is temporarily unavailable.' });
   }
   if (!valid) {
-    const limited = loginLimiter.recordFailure(req.ip || 'unknown');
-    if (!limited.allowed) res.set('Retry-After', String(limited.retryAfterSeconds));
-    return res.status(limited.allowed ? 401 : 429).json({ ok: false, error: limited.allowed ? 'Incorrect owner password.' : 'Too many login attempts. Please wait before trying again.' });
+    return res.status(401).json({ ok: false, error: 'Incorrect owner password.' });
   }
 
   loginLimiter.reset(req.ip || 'unknown');
