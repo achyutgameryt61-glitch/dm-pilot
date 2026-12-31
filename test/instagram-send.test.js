@@ -56,6 +56,12 @@ test('rejects unsafe reply content and invalid Graph API hosts before sending', 
   await assert.rejects(sendInstagramTextMessage({ ...base, text: 'Hello', graphHost: 'example.com/path' }), /Invalid Meta Graph API host/);
 });
 
+test('rejects untrusted Graph API hosts and malformed API versions', async () => {
+  const base = { pageId: 'p', recipientId: 'u', pageAccessToken: 't', text: 'Hello' };
+  await assert.rejects(sendInstagramTextMessage({ ...base, graphHost: 'attacker.example' }), /Invalid Meta Graph API host/);
+  await assert.rejects(sendInstagramTextMessage({ ...base, graphVersion: 'v27.0/../evil' }), /Invalid Meta Graph API version/);
+});
+
 test('uses a bounded request timeout for Meta message sends', async () => {
   let receivedSignal;
   await sendInstagramTextMessage({
