@@ -32,6 +32,7 @@ test('exchanges code through Graph API and returns only normalized token data', 
   assert.equal(requested.url.origin, 'https://graph.facebook.com');
   assert.equal(requested.url.pathname.endsWith('/oauth/access_token'), true);
   assert.equal(requested.url.searchParams.get('code'), 'one-time-code');
+  assert.ok(requested.options.signal instanceof AbortSignal);
   assert.equal(requested.options.method, 'GET');
   assert.deepEqual(result, { accessToken: 'private-token', tokenType: 'bearer', expiresIn: 3600 });
 });
@@ -48,11 +49,11 @@ test('rejects failed token exchange without exposing provider response', async (
 
 test('lists shared Instagram accounts and deduplicates IDs', async () => {
   const result = await listAssignedInstagramAccounts('token', {
-    fetchImpl: async () => ({ ok: true, json: async () => ({ data: [
+    fetchImpl: async (_url, options) => { assert.equal(options.headers.authorization, 'Bearer token'); return ({ ok: true, json: async () => ({ data: [
       { id: '123', username: 'reign.thunder_' },
       { id: '123', username: 'duplicate' },
       { id: '456', username: 'second' }
-    ] }) })
+    ] }) }); }
   });
   assert.deepEqual(result, [
     { id: '123', username: 'reign.thunder_' },
