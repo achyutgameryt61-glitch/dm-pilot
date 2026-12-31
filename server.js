@@ -14,8 +14,7 @@ import { applySecurityHeaders } from './lib/security-headers.js';
 import { checkDatabaseReadiness } from './lib/runtime-health.js';
 import { isValidInboxCursor, buildInboxPage } from './lib/inbox-pagination.js';
 import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
-import { listManagedFacebookPages, matchPageToInstagramAccount } from './lib/meta-pages.js';
-import { subscribePageToInstagramMessages } from './lib/meta-webhooks.js';
+import { subscribeInstagramAccountToMessages } from './lib/meta-webhooks.js';
 import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, getAccountSettings, getAccountAnalytics, getAccountInboxMessages, deactivateInstagramAccount, enqueueIncomingInstagramMessage } from './lib/account-store.js';
 
 const app = express();
@@ -238,44 +237,27 @@ app.get('/auth/meta/callback', async (req, res) => {
       redirectUri: process.env.META_REDIRECT_URI
     });
     const accounts = await listAssignedInstagramAccounts(token.accessToken);
-    let pages = [];
-    try {
-      pages = await listManagedFacebookPages(token.accessToken);
-    } catch (pageError) {
-      console.warn('Linked Facebook Page access is not available for this login:', pageError.metaType || 'permission/configuration');
-    }
     if (!accounts.length) {
-      return res.status(400).send('Meta login succeeded, but no Instagram professional accounts were shared with this app. Check the selected business portfolio and account permissions.');
+      return res.status(400).send('Unified Login succeeded, but no Instagram professional accounts were shared with this app. Check that the Instagram account is an asset of the selected business portfolio and is included in the configuration.');
     }
 
     const expiresAt = token.expiresIn === null ? null : new Date(Date.now() + token.expiresIn * 1000);
     const connectedAccounts = [];
     for (const account of accounts) {
-      const page = matchPageToInstagramAccount(pages, account.id);
       let webhookSubscribed = false;
-      if (page) {
-        try {
-          await subscribePageToInstagramMessages(page.id, page.accessToken);
-          webhookSubscribed = true;
-        } catch (webhookError) {
-          console.warn('Linked Page messaging webhook subscription failed:', webhookError.metaType || 'permission/configuration');
-        }
+      try {
+        await subscribeInstagramAccountToMessages(account.id, token.accessToken);
+        webhookSubscribed = true;
+      } catch (webhookError) {
+        console.warn('Instagram account messaging webhook subscription failed:', webhookError.metaType || 'permission/configuration');
       }
       await saveInstagramAccount({
         instagramUserId: account.id,
         username: account.username,
         accessToken: token.accessToken,
-        tokenExpiresAt: expiresAt,
-        pageId: page?.id || null,
-        pageName: page?.name || null,
-        pageAccessToken: page?.accessToken || null
+        tokenExpiresAt: expiresAt
       });
-      connectedAccounts.push({
-        ...account,
-        pageReady: Boolean(page),
-        pageName: page?.name || null,
-        webhookSubscribed
-      });
+      connectedAccounts.push({ ...account, webhookSubscribed });
     }
 
     req.session.igAccounts = connectedAccounts;
