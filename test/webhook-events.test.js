@@ -30,6 +30,7 @@ test('ignores echoes, non-text events, malformed entries, and other webhook obje
     entry: [{ messaging: [
       { sender: { id: 's' }, recipient: { id: 'r' }, message: { is_echo: true, text: 'echo' } },
       { sender: { id: 's' }, recipient: { id: 'r' }, message: { attachments: [] } },
+      { sender: { id: 's' }, recipient: { id: 'r' }, message: { text: 'x'.repeat(10_001) } },
       { sender: {}, recipient: { id: 'r' }, message: { text: 'bad' } },
       null
     ] }]
