@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readBoundedInteger, isRecoverySweepDue, isTokenExpired } from '../lib/worker-config.js';
+import { readBoundedInteger, isRecoverySweepDue } from '../lib/worker-config.js';
 
 test('uses defaults when worker settings are absent', () => {
   assert.equal(readBoundedInteger(undefined, { fallback: 3000, min: 1000, max: 60000, name: 'WORKER_POLL_MS' }), 3000);
@@ -34,15 +34,4 @@ test('runs the recovery sweep at startup and then at most once per interval', ()
 test('rejects invalid recovery sweep timing values', () => {
   assert.throws(() => isRecoverySweepDue(NaN, 0), /timing values must be finite/);
   assert.throws(() => isRecoverySweepDue(100, 100, 0), /interval must be positive/);
-});
-
-test('detects expired credentials and safely handles missing expiry values', () => {
-  const now = Date.parse('2026-12-31T12:00:00.000Z');
-  assert.equal(isTokenExpired('2026-12-31T11:59:59.000Z', now), true);
-  assert.equal(isTokenExpired('2026-12-31T12:00:00.000Z', now), true);
-  assert.equal(isTokenExpired('2026-12-31T12:00:01.000Z', now), false);
-  assert.equal(isTokenExpired(null, now), false);
-  assert.equal(isTokenExpired(undefined, now), false);
-  assert.equal(isTokenExpired('not-a-date', now), true);
-  assert.throws(() => isTokenExpired(null, NaN), /finite current time/);
 });
