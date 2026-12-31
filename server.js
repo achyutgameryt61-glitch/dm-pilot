@@ -1,12 +1,13 @@
 import 'dotenv/config';
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import express from 'express';
 import session from 'express-session';
 import { verifyMetaSignature } from './lib/webhook-security.js';
+import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
+import { saveInstagramAccount, getInstagramAccount, saveAccountSettings, deactivateInstagramAccount } from './lib/account-store.js';
 
 const app = express();
 const port = process.env.PORT || 3000;
-const graph = `https://graph.facebook.com/${process.env.META_GRAPH_VERSION || 'v22.0'}`;
 
 if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
   throw new Error('SESSION_SECRET must be set in production.');
@@ -32,19 +33,25 @@ app.use(session({
 }));
 app.use(express.static('public'));
 
-const required = ['META_APP_ID', 'META_APP_SECRET', 'META_REDIRECT_URI', 'META_VERIFY_TOKEN'];
+const required = [
+  'META_APP_ID', 'META_APP_SECRET', 'META_CONFIG_ID',
+  'META_REDIRECT_URI', 'META_VERIFY_TOKEN',
+  'DATABASE_URL', 'TOKEN_ENCRYPTION_KEY'
+];
 function configMissing() {
   return required.filter((key) => !process.env[key]);
 }
-
 function validWebhookSignature(req) {
   return verifyMetaSignature(req.rawBody, req.get('x-hub-signature-256'), process.env.META_APP_SECRET);
 }
 
-app.get('/api/status', (req, res) => {
+app.get('/api/status', async (req, res) => {
   res.json({
-    connected: Boolean(req.session.igToken),
+    connected: Boolean(req.session.igAccountId),
     username: req.session.igUsername || null,
+    accountId: req.session.igAccountId || null,
+    accounts: req.session.igAccounts || [],
+    requiresAccountSelection: Boolean((req.session.igAccounts || []).length > 1 && !req.session.igAccountId),
     configured: configMissing().length === 0,
     missing: configMissing()
   });
@@ -53,63 +60,109 @@ app.get('/api/status', (req, res) => {
 app.get('/auth/meta', (req, res) => {
   const missing = configMissing();
   if (missing.length) {
-    return res.status(400).send(`Configure these environment variables first: ${missing.join(', ')}`);
+    return res.status(503).send(`DM Pilot setup is incomplete. Missing server configuration: ${missing.join(', ')}`);
   }
-
   const state = randomBytes(32).toString('hex');
   req.session.oauthState = state;
-  const params = new URLSearchParams({
-    client_id: process.env.META_APP_ID,
-    redirect_uri: process.env.META_REDIRECT_URI,
-    state,
-    response_type: 'code',
-    scope: 'instagram_business_basic,instagram_business_manage_messages'
+  const url = buildUnifiedLoginUrl({
+    appId: process.env.META_APP_ID,
+    configId: process.env.META_CONFIG_ID,
+    redirectUri: process.env.META_REDIRECT_URI,
+    state
   });
-  res.redirect(`https://www.facebook.com/${process.env.META_GRAPH_VERSION || 'v22.0'}/dialog/oauth?${params}`);
+  res.redirect(url);
 });
 
 app.get('/auth/meta/callback', async (req, res) => {
   try {
+    if (req.query.error) {
+      req.session.oauthState = null;
+      return res.status(400).send('Instagram connection was cancelled or denied. You can try connecting again.');
+    }
     const expectedState = req.session.oauthState;
     req.session.oauthState = null;
     if (!req.query.code || !expectedState || req.query.state !== expectedState) {
-      return res.status(400).send('Login was not completed or state did not match.');
+      return res.status(400).send('Login was not completed or the security state did not match.');
     }
 
-    const tokenUrl = new URL(`${graph}/oauth/access_token`);
-    tokenUrl.search = new URLSearchParams({
-      client_id: process.env.META_APP_ID,
-      client_secret: process.env.META_APP_SECRET,
-      redirect_uri: process.env.META_REDIRECT_URI,
-      code: String(req.query.code)
+    const token = await exchangeUnifiedLoginCode({
+      code: String(req.query.code),
+      appId: process.env.META_APP_ID,
+      appSecret: process.env.META_APP_SECRET,
+      redirectUri: process.env.META_REDIRECT_URI
     });
-    const tokenResponse = await fetch(tokenUrl);
-    const tokenData = await tokenResponse.json();
-    if (!tokenResponse.ok || !tokenData.access_token) {
-      console.error('Meta token exchange failed:', tokenData.error?.type || 'unknown error');
-      return res.status(400).send('Meta token exchange failed. Check your Meta app settings and permissions.');
+    const accounts = await listAssignedInstagramAccounts(token.accessToken);
+    if (!accounts.length) {
+      return res.status(400).send('Meta login succeeded, but no Instagram professional accounts were shared with this app. Check the selected business portfolio and account permissions.');
     }
 
-    req.session.igToken = tokenData.access_token;
+    const expiresAt = token.expiresIn === null ? null : new Date(Date.now() + token.expiresIn * 1000);
+    for (const account of accounts) {
+      await saveInstagramAccount({
+        instagramUserId: account.id,
+        username: account.username,
+        accessToken: token.accessToken,
+        tokenExpiresAt: expiresAt
+      });
+    }
+
+    req.session.igAccounts = accounts;
+    if (accounts.length === 1) {
+      req.session.igAccountId = accounts[0].id;
+      req.session.igUsername = accounts[0].username;
+    } else {
+      req.session.igAccountId = null;
+      req.session.igUsername = null;
+    }
     res.redirect('/?connected=1');
   } catch (error) {
-    console.error('OAuth callback error:', error.message);
-    res.status(500).send('Instagram connection failed. Check server logs.');
+    console.error('Unified Login callback failed:', error.metaType || error.message);
+    res.status(500).send('Instagram connection failed. Check Meta configuration and server setup, then try again.');
   }
 });
 
-app.post('/api/disconnect', (req, res) => {
-  req.session.destroy((error) => {
-    if (error) return res.status(500).json({ ok: false });
-    res.clearCookie('dm_pilot.sid');
-    res.json({ ok: true });
-  });
+app.post('/api/accounts/select', async (req, res) => {
+  const accountId = String(req.body.accountId || '');
+  const account = (req.session.igAccounts || []).find((item) => item.id === accountId);
+  if (!account) return res.status(403).json({ ok: false, error: 'Choose an account shared in this login session.' });
+  try {
+    const stored = await getInstagramAccount(accountId);
+    if (!stored) return res.status(404).json({ ok: false, error: 'This Instagram account is no longer connected.' });
+    req.session.igAccountId = accountId;
+    req.session.igUsername = stored.username;
+    res.json({ ok: true, account: { id: accountId, username: stored.username } });
+  } catch (error) {
+    console.error('Account selection failed:', error.message);
+    res.status(503).json({ ok: false, error: 'Persistent storage is unavailable.' });
+  }
 });
 
-app.post('/api/instructions', (req, res) => {
-  const value = String(req.body.instructions || '').slice(0, 6000);
-  req.session.instructions = value;
-  res.json({ ok: true });
+app.post('/api/disconnect', async (req, res) => {
+  try {
+    if (req.session.igAccountId) await deactivateInstagramAccount(req.session.igAccountId);
+    req.session.destroy((error) => {
+      if (error) return res.status(500).json({ ok: false });
+      res.clearCookie('dm_pilot.sid');
+      res.json({ ok: true });
+    });
+  } catch (error) {
+    console.error('Disconnect failed:', error.message);
+    res.status(503).json({ ok: false });
+  }
+});
+
+app.post('/api/instructions', async (req, res) => {
+  if (!req.session.igAccountId) return res.status(401).json({ ok: false, error: 'Connect and select an Instagram account first.' });
+  try {
+    const account = await getInstagramAccount(req.session.igAccountId);
+    if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
+    const value = String(req.body.instructions || '').slice(0, 6000);
+    await saveAccountSettings(account.id, { replyInstructions: value, automationEnabled: false });
+    res.json({ ok: true, automationEnabled: false });
+  } catch (error) {
+    console.error('Saving instructions failed:', error.message);
+    res.status(503).json({ ok: false, error: 'Could not save settings to persistent storage.' });
+  }
 });
 
 app.get('/webhook', (req, res) => {
@@ -123,17 +176,12 @@ app.get('/webhook', (req, res) => {
 });
 
 app.post('/webhook', (req, res) => {
-  if (!validWebhookSignature(req)) {
-    return res.sendStatus(403);
-  }
-
-  // Acknowledge verified events quickly. Message processing is intentionally
-  // not enabled until a persistent account/token store and deduplication queue exist.
+  if (!validWebhookSignature(req)) return res.sendStatus(403);
   res.sendStatus(200);
-  const body = req.body;
-  if (body?.object !== 'instagram') return;
-
-  for (const entry of body.entry || []) {
+  // Event processing remains disabled until webhook subscriptions, durable
+  // event claiming, and message-send behavior are verified end to end.
+  if (req.body?.object !== 'instagram') return;
+  for (const entry of req.body.entry || []) {
     for (const event of entry.messaging || []) {
       if (event.message?.is_echo) continue;
       if (event.message?.text && event.sender?.id) {
