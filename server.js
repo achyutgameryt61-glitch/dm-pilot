@@ -81,7 +81,6 @@ app.get('/api/status', async (req, res) => {
     accounts: req.session.igAccounts || [],
     requiresAccountSelection: Boolean((req.session.igAccounts || []).length > 1 && !req.session.igAccountId),
     configured: configMissing().length === 0,
-    missing: configMissing()
   });
 });
 
