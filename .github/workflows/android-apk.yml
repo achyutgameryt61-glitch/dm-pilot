@@ -27,6 +27,10 @@ jobs:
           test -f build-source/android/settings.gradle
           test -f build-source/android/app/src/main/assets/index.html
 
+      - name: Install approved dashboard UI
+        run: |
+          cp public/index.html build-source/android/app/src/main/assets/index.html
+
       - name: Fix splash background resource
         run: |
           cat > build-source/android/app/src/main/res/drawable/splash_background.xml <<'EOF'
