@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { randomBytes } from 'node:crypto';
-import { isValidAppOwnerPasswordHash, verifyAppOwnerPassword, createLoginAttemptLimiter, createRequireOwnerAuth } from './lib/app-owner-auth.js';
+import { isValidAppOwnerPasswordHash, verifyAppOwnerPassword, createLoginAttemptLimiter, createRequireOwnerAuth, regenerateSessionPreservingOwnerAuth } from './lib/app-owner-auth.js';
 import express from 'express';
 import session from 'express-session';
 import connectPgSimple from 'connect-pg-simple';
@@ -224,11 +224,7 @@ app.get('/auth/meta/callback', async (req, res) => {
       return res.status(400).send('Login was not completed or the security state did not match.');
     }
 
-    const ownerAuthenticated = req.session.ownerAuthenticated === true;
-    await new Promise((resolve, reject) => {
-      req.session.regenerate((error) => error ? reject(error) : resolve());
-    });
-    if (ownerAuthenticated) req.session.ownerAuthenticated = true;
+    await regenerateSessionPreservingOwnerAuth(req);
 
     const token = await exchangeUnifiedLoginCode({
       code: String(req.query.code),
