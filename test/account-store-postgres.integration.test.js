@@ -26,16 +26,11 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
     account = await saveInstagramAccount({
       instagramUserId,
       username: 'integration_test',
-      accessToken: 'user-token-secret',
-      pageId: `page-${randomUUID()}`,
-      pageName: 'Integration Page',
-      pageAccessToken: 'page-token-secret'
+      accessToken: 'unified-login-token-secret'
     });
 
     const restored = await getInstagramAccount(instagramUserId);
     assert.equal(restored.accessToken, 'user-token-secret');
-    assert.equal(restored.pageAccessToken, 'page-token-secret');
-    assert.equal(restored.pageName, 'Integration Page');
 
     await saveAccountSettings(account.id, {
       replyInstructions: 'Reply politely.',
@@ -56,7 +51,7 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
     const claimed = await claimNextWebhookMessage(5);
     assert.ok(claimed);
     assert.equal(claimed.eventKey, message.eventKey);
-    assert.equal(claimed.account.pageAccessToken, 'page-token-secret');
+    assert.equal(claimed.account.accessToken, 'unified-login-token-secret');
     assert.equal(claimed.account.automationEnabled, true);
 
     assert.equal(await markWebhookMessageSending(claimed.id, claimed.attempts), true);
