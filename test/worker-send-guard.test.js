@@ -35,3 +35,14 @@ test('worker marks missing linked Page credentials as a terminal configuration f
   assert.notEqual(failure, -1, 'missing Page credentials must be marked failed');
   assert.ok(failure < aiGeneration, 'missing Page credentials must be handled before AI generation');
 });
+
+
+test('worker completes an inbox item when send reservation is declined', async () => {
+  const source = await readFile(new URL('../scripts/worker.js', import.meta.url), 'utf8');
+  const reservation = source.indexOf('if (!await markWebhookMessageSending(item.id))');
+  const completion = source.indexOf('await completeWebhookMessage(item.id);', reservation);
+  const sendCall = source.indexOf('await sendInstagramTextMessage', reservation);
+  assert.notEqual(reservation, -1, 'send reservation guard must exist');
+  assert.notEqual(completion, -1, 'declined reservation must clear the inbox lease');
+  assert.ok(completion < sendCall, 'declined reservation must be completed before any send call');
+});
