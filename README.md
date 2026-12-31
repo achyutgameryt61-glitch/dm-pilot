@@ -40,7 +40,7 @@ Copy `.env.example` to `.env` and configure:
 - `SESSION_SECRET`: long random secret used to sign session cookies.
 - `APP_OWNER_PASSWORD_HASH`: required in production. Generate a salted scrypt hash with `npm run owner:hash` in a private terminal; the command masks password input. Store only the resulting hash in the hosting environment, never the password in source control. DM Pilot requires the owner password before dashboard APIs or Meta OAuth are available. Login attempts are rate-limited per server process; use one app instance per buyer installation as documented in the customer ownership plan. To change the owner password, generate a new hash and replace the environment value. To immediately invalidate all existing owner sessions after a password change or suspected compromise, also rotate `SESSION_SECRET` and restart the service.
 - `META_GRAPH_VERSION`: Graph API version supported by your Meta app (default in code is v27.0).
-- `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`: private AI provider settings; never expose the key to the Android app. AI calls time out after 20 seconds.
+- `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`: private AI provider settings; never expose the key to the Android app. Provider URLs must use HTTPS (HTTP is allowed only for localhost development) and cannot include embedded credentials, query parameters, or fragments. AI calls time out after 20 seconds.
 - `META_MESSAGING_GRAPH_HOST`: defaults to `graph.facebook.com` for Facebook Login for Business / Page-token messaging. Do not switch to `graph.instagram.com` unless the app is migrated to Instagram Login and its separate token/permission flow.
 
 ## Meta webhook configuration
