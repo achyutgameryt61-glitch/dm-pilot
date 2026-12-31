@@ -51,14 +51,14 @@ async function processOne() {
   }
   // Recheck after AI generation so the 24-hour window cannot expire before send reservation.
   if (!isWithinInstagramReplyWindow(item.timestamp)) {
-    await completeWebhookMessage(item.id);
+    await completeWebhookMessage(item.id, { expectedAttempt: item.attempts });
     console.info('DM skipped because its Instagram reply window expired during AI generation.');
     return true;
   }
   if (!await markWebhookMessageSending(item.id, item.attempts)) {
     // Automation may have been disabled while the AI request was running.
     // Clear the lease instead of leaving this item processing until timeout.
-    await completeWebhookMessage(item.id);
+    await completeWebhookMessage(item.id, { expectedAttempt: item.attempts });
     console.info('DM skipped because automation was disabled or the message was no longer eligible to send.');
     return true;
   }
