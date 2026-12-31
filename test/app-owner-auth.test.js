@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAppOwnerPasswordHash, verifyAppOwnerPassword, isValidAppOwnerPasswordHash, createLoginAttemptLimiter, createRequireOwnerAuth } from '../lib/app-owner-auth.js';
+import { createAppOwnerPasswordHash, verifyAppOwnerPassword, isValidAppOwnerPasswordHash, createLoginAttemptLimiter, createRequireOwnerAuth, regenerateSessionPreservingOwnerAuth } from '../lib/app-owner-auth.js';
 
 test('creates a salted scrypt hash and verifies the owner password', async () => {
   const password = 'a-long-owner-password-2026';
@@ -106,4 +106,39 @@ test('owner authorization middleware permits only authenticated sessions or expl
   enabled({ session: undefined }, { status() { missingSessionBlocked = true; return this; }, json() { return this; } }, next);
   assert.equal(missingSessionBlocked, true);
   assert.equal(calls, 2);
+});
+
+test('OAuth session rotation preserves the authenticated DM Pilot owner', async () => {
+  const req = {
+    session: {
+      ownerAuthenticated: true,
+      oauthState: 'one-time-state',
+      regenerate(callback) {
+        this.ownerAuthenticated = undefined;
+        this.oauthState = undefined;
+        callback(null);
+      }
+    }
+  };
+  await regenerateSessionPreservingOwnerAuth(req);
+  assert.equal(req.session.ownerAuthenticated, true);
+  assert.equal(req.session.oauthState, undefined);
+});
+
+test('OAuth session rotation does not promote an unauthenticated session', async () => {
+  const req = {
+    session: {
+      regenerate(callback) {
+        this.oauthState = undefined;
+        callback(null);
+      }
+    }
+  };
+  await regenerateSessionPreservingOwnerAuth(req);
+  assert.equal(req.session.ownerAuthenticated, undefined);
+});
+
+test('OAuth session rotation propagates session-store errors', async () => {
+  const req = { session: { regenerate(callback) { callback(new Error('session store unavailable')); } } };
+  await assert.rejects(regenerateSessionPreservingOwnerAuth(req), /session store unavailable/);
 });
