@@ -63,6 +63,9 @@ Do not commit real secrets or share them in chat, screenshots, or source files.
 - Meta app review / business verification and Advanced Access may be required for accounts outside app-role testers.
 - Hosting/database providers may have free-tier limits, sleep behavior, or expiration policies; verify retention before using real customer data.
 
+
+- **Not yet a multi-customer SaaS:** the current schema stores one shared record per Instagram account ID and does not include a separate DM Pilot user identity or account-ownership relationship. Session account selection limits what a browser session can select, but it is not a durable tenant-ownership boundary. Do not offer this branch as a shared hosted service for unrelated customers until app-user authentication, explicit account ownership, tenant-scoped queries, and cross-tenant tests are implemented. The current disconnect operation deactivates the shared Instagram-account record, so it is also not suitable for independent customer sessions sharing the same Instagram account.
+
 ## Hosting health checks
 - `GET /health/live` returns HTTP 200 while the Node.js process is running.
 - `GET /health/ready` returns HTTP 200 only when PostgreSQL accepts a lightweight query; otherwise it returns HTTP 503 without exposing connection details.
