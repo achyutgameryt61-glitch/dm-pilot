@@ -52,3 +52,15 @@ test('uses a deterministic hash when Meta message ID is absent', () => {
   assert.equal(first[0].eventKey, second[0].eventKey);
   assert.match(first[0].eventKey, /^instagram:message:sha256:[a-f0-9]{64}$/);
 });
+
+test('rejects oversized webhook event batches instead of silently dropping events', () => {
+  const messaging = Array.from({ length: 501 }, () => ({
+    sender: { id: 'sender' },
+    recipient: { id: 'recipient' },
+    message: { text: 'hello' }
+  }));
+  assert.throws(
+    () => extractIncomingMessages({ object: 'instagram', entry: [{ messaging }] }),
+    /Webhook event batch exceeds the supported limit/
+  );
+});
