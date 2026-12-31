@@ -2,6 +2,9 @@
 name: Build DM Pilot Dashboard APK
 
 on:
+  push:
+    branches:
+      - 'core/**'
   workflow_dispatch:
 
 permissions:
