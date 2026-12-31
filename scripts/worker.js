@@ -34,7 +34,8 @@ async function processOne() {
   if (!item.account.automationEnabled || !isWithinInstagramReplyWindow(item.timestamp)) {
     await completeWebhookMessage(item.id);
     return true;
-  }  if (!item.account.pageId || !item.account.pageAccessToken) {
+  }
+  if (!item.account.pageId || !item.account.pageAccessToken) {
     const result = await retryWebhookMessage(item.id, new Error('Linked Facebook Page access is missing; check Meta Page permissions.'), maxAttempts);
     console.error('DM send is unavailable without a linked Page access token:', result?.status || 'unknown');
     return true;
@@ -46,7 +47,8 @@ async function processOne() {
     const result = await retryWebhookMessage(item.id, error, maxAttempts);
     console.error('DM AI generation failed:', result?.status || 'unknown');
     return true;
-  }  // Recheck after AI generation so the 24-hour window cannot expire before send reservation.
+  }
+  // Recheck after AI generation so the 24-hour window cannot expire before send reservation.
   if (!isWithinInstagramReplyWindow(item.timestamp)) {
     await completeWebhookMessage(item.id);
     console.info('DM skipped because its Instagram reply window expired during AI generation.');
