@@ -13,7 +13,7 @@ DM Pilot is an early-stage Instagram professional-account messaging app. The das
 - Meta webhook signature verification, PostgreSQL-backed OAuth sessions, and a durable webhook-event deduplication table.
 - A durable PostgreSQL webhook inbox: verified text DMs are queued before Meta receives HTTP 200, and duplicate message IDs are ignored. Webhook batches are limited to 500 events; larger batches receive a retryable error rather than being silently truncated.
 - Inbox history is stored without an application-level record cap and is browsed through cursor-based pages, so the dashboard can load older messages in batches instead of truncating history.
-- Concurrency-safe inbox leasing, completion, crash recovery, and bounded retries with exponential backoff for AI-processing failures. Every claim carries an attempt number, and state transitions are fenced against stale workers so an expired worker cannot overwrite a newer claim. Missing linked Page messaging credentials are marked as a terminal configuration failure and require reconnecting, rather than being pointlessly retried.
+- Concurrency-safe inbox leasing, completion, crash recovery, and bounded retries with exponential backoff for AI-processing failures. Every claim carries an attempt number, and state transitions are fenced against stale workers so an expired worker cannot overwrite a newer claim. Missing or undecryptable Instagram credentials are marked as a terminal configuration failure and require reconnecting, rather than being pointlessly retried.
 - An OpenAI-compatible reply generator that applies account instructions while treating incoming DMs as untrusted content; AI requests have a 20-second timeout.
 - An Instagram text Send API client using the Instagram professional account ID and Instagram user access token on `graph.instagram.com`, with bearer-token auth and a standard 24-hour reply-window guard.
 - Send attempts are reserved before calling Meta; ambiguous send outcomes are not automatically retried, reducing duplicate-reply risk.
@@ -46,7 +46,7 @@ Copy `.env.example` to `.env` and configure:
 ## Meta webhook configuration
 - In the Meta App Dashboard, configure the Instagram messaging webhook field `messages` for the app's Instagram webhook subscription and use the HTTPS callback `/webhook` with the same verify token as `META_VERIFY_TOKEN`.
 - During Instagram Login, DM Pilot attempts to subscribe the connected Instagram professional account to `messages` and `messaging_postbacks` using its Instagram access token.
-- Meta sends notifications only when the app-level webhook field and the Page-level app subscription are both active. Confirm the app-level configuration in Meta; a successful Page subscription alone is not proof that webhook delivery is live.
+- Meta sends notifications only when the app-level Instagram webhook field and the Instagram-account subscription are both active. Confirm the app-level configuration in Meta; a successful account subscription alone is not proof that webhook delivery is live.
 
 Do not commit real secrets or share them in chat, screenshots, or source files.
 
@@ -61,7 +61,7 @@ Do not commit real secrets or share them in chat, screenshots, or source files.
 - The database and secrets must be configured before OAuth can save accounts.
 - Multiple shared Instagram accounts are stored; the backend exposes an account-selection endpoint.
 - The worker is a separate process and is not started by the web server. Do not deploy/start it until Meta permissions, Instagram token discovery, account webhook subscription, and real-account end-to-end behavior are verified. If Instagram messaging permissions are missing, account connection or webhook subscription will fail; sending remains disabled until a real end-to-end test passes. Automation remains false by default.
-- Meta app review / business verification and Advanced Access may be required for accounts outside app-role testers.
+- Meta App Review and Advanced Access may be required for accounts outside app-role testers. Standard Access can be used for professional accounts you own or manage and add as app testers.
 - Hosting/database providers may have free-tier limits, sleep behavior, or expiration policies; verify retention before using real customer data.
 
 
