@@ -74,6 +74,44 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
     const analytics = await getAccountAnalytics(account.id);
     assert.equal(analytics.totalMessages, 1);
     assert.equal(analytics.totalReplies, 1);
+
+    // A stale worker must not reserve or complete a message after its lease
+    // has been reclaimed by a newer attempt.
+    const staleEvent = {
+      ...message,
+      eventKey: `integration-stale:${randomUUID()}`,
+      text: 'Stale worker fencing check.'
+    };
+    assert.equal((await enqueueIncomingInstagramMessage(staleEvent)).status, 'queued');
+    const staleClaim = await claimNextWebhookMessage(5);
+    assert.equal(staleClaim.eventKey, staleEvent.eventKey);
+    await getPool().query(
+      'UPDATE webhook_inbox SET attempts = attempts + 1 WHERE id = $1',
+      [staleClaim.id]
+    );
+    assert.equal(await markWebhookMessageSending(staleClaim.id, staleClaim.attempts), false);
+    assert.equal(await completeWebhookMessage(staleClaim.id, {
+      expectedAttempt: staleClaim.attempts
+    }), false);
+
+    // Turning automation off while an item is processing must block the
+    // final send reservation in the database, not just in worker memory.
+    await saveAccountSettings(account.id, {
+      replyInstructions: 'Reply politely.',
+      automationEnabled: false
+    });
+    const disabledEvent = {
+      ...message,
+      eventKey: `integration-disabled:${randomUUID()}`,
+      text: 'Automation-disabled reservation check.'
+    };
+    assert.equal((await enqueueIncomingInstagramMessage(disabledEvent)).status, 'queued');
+    const disabledClaim = await claimNextWebhookMessage(5);
+    assert.equal(disabledClaim.eventKey, disabledEvent.eventKey);
+    assert.equal(await markWebhookMessageSending(disabledClaim.id, disabledClaim.attempts), false);
+    assert.equal(await completeWebhookMessage(disabledClaim.id, {
+      expectedAttempt: disabledClaim.attempts
+    }), true);
   } finally {
     if (account) {
       await getPool().query('DELETE FROM instagram_accounts WHERE id = $1', [account.id]);
