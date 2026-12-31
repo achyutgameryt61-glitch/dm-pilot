@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { execFileSync } from 'node:child_process';
 
 test('server and owner hash generator have valid JavaScript syntax', async () => {
   const server = await readFile(new URL('../server.js', import.meta.url), 'utf8');
   const generator = await readFile(new URL('../scripts/create-owner-password-hash.js', import.meta.url), 'utf8');
-  assert.doesNotThrow(() => new vm.Script(server, { filename: 'server.js' }));
-  assert.doesNotThrow(() => new vm.Script(generator, { filename: 'create-owner-password-hash.js' }));
+  assert.doesNotThrow(() => execFileSync(process.execPath, ['--check', new URL('../server.js', import.meta.url).pathname]));
+  assert.doesNotThrow(() => execFileSync(process.execPath, ['--check', new URL('../scripts/create-owner-password-hash.js', import.meta.url).pathname]));
 });
 
 test('dashboard inline script has valid JavaScript syntax', async () => {
