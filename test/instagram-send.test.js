@@ -21,6 +21,7 @@ test('sends via linked Page ID with Page token and RESPONSE messaging type', asy
   });
   assert.equal(request.url, 'https://graph.facebook.com/v27.0/page-1/messages');
   assert.equal(request.options.headers.authorization, 'Bearer page-token');
+  assert.equal(request.options.redirect, 'error');
   assert.deepEqual(request.body, {
     recipient: { id: 'ig-scoped-user' },
     messaging_type: 'RESPONSE',
