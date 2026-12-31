@@ -11,6 +11,15 @@ import {
 import { generateInstagramReply } from '../lib/ai-reply.js';
 import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from '../lib/instagram-send.js';
 
+const workerMissing = [
+  !process.env.DATABASE_URL && 'DATABASE_URL',
+  !/^[a-f0-9]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || '') && 'TOKEN_ENCRYPTION_KEY',
+  !process.env.AI_API_KEY && 'AI_API_KEY'
+].filter(Boolean);
+if (workerMissing.length) {
+  throw new Error(`DM Pilot worker cannot start; configure: ${workerMissing.join(', ')}`);
+}
+
 const pollMs = Math.max(1000, Number(process.env.WORKER_POLL_MS || 3000));
 const maxAttempts = Math.max(1, Number(process.env.WORKER_MAX_ATTEMPTS || 5));
 let stopping = false;
