@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { readBoundedInteger } from '../lib/worker-config.js';
+import { readBoundedInteger, isRecoverySweepDue } from '../lib/worker-config.js';
 import {
   claimNextWebhookMessage,
   completeWebhookMessage,
@@ -17,74 +17,52 @@ const workerMissing = [
   !/^[a-f0-9]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || '') && 'TOKEN_ENCRYPTION_KEY',
   !process.env.AI_API_KEY && 'AI_API_KEY'
 ].filter(Boolean);
-if (workerMissing.length) {
-  throw new Error(`DM Pilot worker cannot start; configure: ${workerMissing.join(', ')}`);
-}
+if (workerMissing.length) throw new Error(`DM Pilot worker cannot start; configure: ${workerMissing.join(', ')}`);
 
-const pollMs = readBoundedInteger(process.env.WORKER_POLL_MS, {
-  fallback: 3000, min: 1000, max: 60000, name: 'WORKER_POLL_MS'
-});
-const maxAttempts = readBoundedInteger(process.env.WORKER_MAX_ATTEMPTS, {
-  fallback: 5, min: 1, max: 10, name: 'WORKER_MAX_ATTEMPTS'
-});
+const pollMs = readBoundedInteger(process.env.WORKER_POLL_MS, { fallback: 3000, min: 1000, max: 60000, name: 'WORKER_POLL_MS' });
+const maxAttempts = readBoundedInteger(process.env.WORKER_MAX_ATTEMPTS, { fallback: 5, min: 1, max: 10, name: 'WORKER_MAX_ATTEMPTS' });
+const RECOVERY_SWEEP_INTERVAL_MS = 60_000;
+let lastRecoverySweepAt = 0;
 let stopping = false;
 let busy = false;
 
 async function processOne() {
   const item = await claimNextWebhookMessage(maxAttempts);
   if (!item) return false;
-
   if (!item.account.automationEnabled || !isWithinInstagramReplyWindow(item.timestamp)) {
     await completeWebhookMessage(item.id);
     return true;
   }
-
   if (!item.account.pageId || !item.account.pageAccessToken) {
     const result = await retryWebhookMessage(item.id, new Error('Linked Facebook Page access is missing; check Meta Page permissions.'), maxAttempts);
     console.error('DM send is unavailable without a linked Page access token:', result?.status || 'unknown');
     return true;
   }
-
   let reply;
   try {
-    reply = await generateInstagramReply({
-      incomingText: item.messageText,
-      replyInstructions: item.account.replyInstructions
-    });
+    reply = await generateInstagramReply({ incomingText: item.messageText, replyInstructions: item.account.replyInstructions });
   } catch (error) {
     const result = await retryWebhookMessage(item.id, error, maxAttempts);
     console.error('DM AI generation failed:', result?.status || 'unknown');
     return true;
   }
-
-  // AI generation can take time; recheck the standard window immediately
-  // before reserving a Meta send so a reply cannot cross the 24-hour limit.
+  // Recheck after AI generation so the 24-hour window cannot expire before send reservation.
   if (!isWithinInstagramReplyWindow(item.timestamp)) {
     await completeWebhookMessage(item.id);
     console.info('DM skipped because its Instagram reply window expired during AI generation.');
     return true;
   }
-
   if (!await markWebhookMessageSending(item.id)) {
     console.error('DM worker could not reserve the send attempt.');
     return true;
   }
-
   try {
-    await sendInstagramTextMessage({
-      pageId: item.account.pageId,
-      recipientId: item.senderId,
-      pageAccessToken: item.account.pageAccessToken,
-      text: reply
-    });
+    await sendInstagramTextMessage({ pageId: item.account.pageId, recipientId: item.senderId, pageAccessToken: item.account.pageAccessToken, text: reply });
   } catch (error) {
     await failWebhookMessageSend(item.id, error);
     console.error('DM send failed; automatic retry suppressed to avoid duplicate replies.');
     return true;
   }
-
-  // A failure here leaves status=sending; the recovery sweep marks it failed
-  // for manual review instead of sending the same reply twice.
   await completeWebhookMessage(item.id, { responseSent: true });
   return true;
 }
@@ -93,7 +71,11 @@ async function loop() {
   if (busy || stopping) return;
   busy = true;
   try {
-    await expireUncertainWebhookSends();
+    const now = Date.now();
+    if (isRecoverySweepDue(now, lastRecoverySweepAt, RECOVERY_SWEEP_INTERVAL_MS)) {
+      await expireUncertainWebhookSends();
+      lastRecoverySweepAt = Date.now();
+    }
     const worked = await processOne();
     if (!worked) await new Promise((resolve) => setTimeout(resolve, pollMs));
   } catch (error) {
@@ -112,7 +94,6 @@ async function shutdown() {
   await closePool();
   process.exit(0);
 }
-
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 console.log('DM Pilot worker started. Per-account automation must be enabled to send replies.');
