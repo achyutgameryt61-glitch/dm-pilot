@@ -73,6 +73,12 @@ function requireSameOrigin(req, res, next) {
   next();
 }
 
+function saveSession(req) {
+  return new Promise((resolve, reject) => {
+    req.session.save((error) => error ? reject(error) : resolve());
+  });
+}
+
 app.get('/api/status', async (req, res) => {
   res.json({
     connected: Boolean(req.session.igAccountId),
@@ -171,6 +177,7 @@ app.get('/auth/meta/callback', async (req, res) => {
       req.session.igAccountId = null;
       req.session.igUsername = null;
     }
+    await saveSession(req);
     res.redirect('/?connected=1');
   } catch (error) {
     console.error('Unified Login callback failed:', error.metaType || error.message);
@@ -187,6 +194,7 @@ app.post('/api/accounts/select', requireSameOrigin, async (req, res) => {
     if (!stored) return res.status(404).json({ ok: false, error: 'This Instagram account is no longer connected.' });
     req.session.igAccountId = accountId;
     req.session.igUsername = stored.username;
+    await saveSession(req);
     res.json({ ok: true, account: { id: accountId, username: stored.username } });
   } catch (error) {
     console.error('Account selection failed:', error.message);
