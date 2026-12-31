@@ -15,6 +15,11 @@ test('accepts only a versioned Meta Graph API version', () => {
 test('builds Meta Graph URLs on the fixed HTTPS host', () => {
   const url = buildMetaGraphUrl('v27.0', 'me/accounts');
   assert.equal(url.href, 'https://graph.facebook.com/v27.0/me/accounts');
-  assert.throws(() => buildMetaGraphUrl('v27.0', '../attacker'), /Invalid Meta Graph API path/);
-  assert.throws(() => buildMetaGraphUrl('v27.0', '/me/accounts'), /Invalid Meta Graph API path/);
+  for (const path of [
+    '../attacker', '/me/accounts', 'me/accounts?access_token=secret',
+    'me/accounts#fragment', 'me\\\\accounts', 'me//accounts',
+    'me/./accounts', 'me/../accounts', 'me/accounts\\n'
+  ]) {
+    assert.throws(() => buildMetaGraphUrl('v27.0', path), /Invalid Meta Graph API path/);
+  }
 });
