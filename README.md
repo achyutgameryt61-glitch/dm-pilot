@@ -7,6 +7,7 @@ DM Pilot is an early-stage Instagram professional-account messaging app. The das
 - OAuth state validation and server-side authorization-code exchange.
 - Instagram account discovery through `/me/assigned_instagram_accounts`.
 - Linked Facebook Page discovery through `/me/accounts`, matching the Instagram professional account and requiring the Page `MESSAGING` task.
+- On successful login, DM Pilot attempts to install the app on each linked Page by subscribing its Page `messages` webhook field with the Page access token.
 - PostgreSQL storage for connected accounts and reply instructions.
 - AES-256-GCM encryption for both account and linked Page access tokens at rest.
 - Meta webhook signature verification, PostgreSQL-backed OAuth sessions, and a durable webhook-event deduplication table.
@@ -17,7 +18,7 @@ DM Pilot is an early-stage Instagram professional-account messaging app. The das
 - Send attempts are reserved before calling Meta; ambiguous send outcomes are not automatically retried, reducing duplicate-reply risk.
 - A separately started worker (`npm run start:worker`) that processes queued DMs only when the account's `automation_enabled` setting is true; that setting defaults to false.
 - A migration runner that applies numbered SQL migrations once, with transaction and rollback support.
-- Automated replies remain disabled until webhook subscription, message handling, AI generation, sending, and end-to-end tests are complete.
+- Automated replies remain disabled until webhook delivery, message handling, AI generation, sending, and end-to-end tests are complete.
 
 ## Requirements
 - Node.js 20+
@@ -28,7 +29,7 @@ DM Pilot is an early-stage Instagram professional-account messaging app. The das
 ## Environment
 Copy `.env.example` to `.env` and configure:
 - `META_APP_ID` and `META_APP_SECRET`: Meta app credentials (never put these in Android/frontend code).
-- `META_CONFIG_ID`: Facebook Login for Business configuration ID used by Unified Login. The configuration must grant `pages_show_list`, `pages_read_engagement`, `pages_manage_metadata`, `instagram_basic`, and `instagram_manage_messages` for Page discovery and messaging; confirm the Page has the `MESSAGING` task.
+- `META_CONFIG_ID`: Facebook Login for Business configuration ID used by Unified Login. The configuration must grant `pages_show_list`, `pages_read_engagement`, `pages_manage_metadata`, `pages_messaging`, `instagram_basic`, and `instagram_manage_messages`; confirm the Page has the `MESSAGING` task.
 - `META_REDIRECT_URI`: exact callback URL `https://YOUR_HOST/auth/meta/callback`.
 - `APP_ORIGIN`: exact public origin (for example `https://YOUR_HOST`, with no path) used to validate same-origin dashboard POST requests; required and HTTPS-only in production.
 - `META_VERIFY_TOKEN`: private random string used for webhook verification.
@@ -38,6 +39,11 @@ Copy `.env.example` to `.env` and configure:
 - `META_GRAPH_VERSION`: Graph API version supported by your Meta app (default in code is v27.0).
 - `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`: private AI provider settings; never expose the key to the Android app. AI calls time out after 20 seconds.
 - `META_MESSAGING_GRAPH_HOST`: defaults to `graph.facebook.com` for Facebook Login for Business / Page-token messaging. Do not switch to `graph.instagram.com` unless the app is migrated to Instagram Login and its separate token/permission flow.
+
+## Meta webhook configuration
+- In the Meta App Dashboard, configure the Instagram messaging webhook field `messages` for the app's Instagram webhook subscription and use the HTTPS callback `/webhook` with the same verify token as `META_VERIFY_TOKEN`.
+- During Unified Login, DM Pilot attempts the Page-level `messages` subscription for each linked Page. This requires the Page's `MESSAGING` task and the `pages_messaging` permission.
+- Meta sends notifications only when the app-level webhook field and the Page-level app subscription are both active. Confirm the app-level configuration in Meta; a successful Page subscription alone is not proof that webhook delivery is live.
 
 Do not commit real secrets or share them in chat, screenshots, or source files.
 
@@ -59,4 +65,4 @@ Do not commit real secrets or share them in chat, screenshots, or source files.
 Run `npm test`. GitHub Actions also runs the Node test suite for pull requests to `main`.
 
 Official Meta documentation:
-https://developers.facebook.com/documentation/instagram-platform/
+https://developers.facebook.com/docs/instagram-platform/
