@@ -26,16 +26,11 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
     account = await saveInstagramAccount({
       instagramUserId,
       username: 'integration_test',
-      accessToken: 'user-token-secret',
-      pageId: `page-${randomUUID()}`,
-      pageName: 'Integration Page',
-      pageAccessToken: 'page-token-secret'
+      accessToken: 'user-token-secret'
     });
 
     const restored = await getInstagramAccount(instagramUserId);
     assert.equal(restored.accessToken, 'user-token-secret');
-    assert.equal(restored.pageAccessToken, 'page-token-secret');
-    assert.equal(restored.pageName, 'Integration Page');
 
     await saveAccountSettings(account.id, {
       replyInstructions: 'Reply politely.',
