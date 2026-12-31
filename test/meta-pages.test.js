@@ -23,6 +23,7 @@ test('discovers Page access tokens and linked Instagram account details', async 
   assert.equal(request.url.pathname.endsWith('/me/accounts'), true);
   assert.match(request.url.searchParams.get('fields'), /access_token/);
   assert.equal(request.options.headers.authorization, 'Bearer user-token');
+  assert.equal(request.options.redirect, 'error');
   assert.deepEqual(pages[0], {
     id: 'page-1',
     name: 'My Page',
