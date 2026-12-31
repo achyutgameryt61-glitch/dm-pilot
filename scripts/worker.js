@@ -25,6 +25,12 @@ async function processOne() {
     return true;
   }
 
+  if (!item.account.pageId || !item.account.pageAccessToken) {
+    const result = await retryWebhookMessage(item.id, new Error('Linked Facebook Page access is missing; check Meta Page permissions.'), maxAttempts);
+    console.error('DM send is unavailable without a linked Page access token:', result?.status || 'unknown');
+    return true;
+  }
+
   let reply;
   try {
     reply = await generateInstagramReply({
@@ -44,9 +50,9 @@ async function processOne() {
 
   try {
     await sendInstagramTextMessage({
-      instagramAccountId: item.account.instagramUserId,
+      pageId: item.account.pageId,
       recipientId: item.senderId,
-      accessToken: item.account.accessToken,
+      pageAccessToken: item.account.pageAccessToken,
       text: reply
     });
   } catch (error) {
