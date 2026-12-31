@@ -10,7 +10,10 @@ DM Pilot is an early-stage Instagram professional-account messaging app. The das
 - AES-256-GCM encryption for access tokens at rest.
 - Meta webhook signature verification, PostgreSQL-backed OAuth sessions, and a durable webhook-event deduplication table.
 - A durable PostgreSQL webhook inbox: verified text DMs are queued before Meta receives HTTP 200, and duplicate message IDs are ignored.
-- Concurrency-safe inbox leasing, completion, and bounded retry primitives are ready for a future worker; no worker or reply sending is active yet.
+- Concurrency-safe inbox leasing, completion, crash recovery, and bounded retries.
+- An OpenAI-compatible reply generator that applies account instructions while treating incoming DMs as untrusted content.
+- An Instagram text Send API client with bearer-token auth and a standard 24-hour reply-window guard.
+- A separately started worker (`npm run start:worker`) that processes queued DMs only when the account's `automation_enabled` setting is true; that setting defaults to false.
 - A migration runner that applies numbered SQL migrations once, with transaction and rollback support.
 - Automated replies remain disabled until webhook subscription, message handling, AI generation, sending, and end-to-end tests are complete.
 
@@ -31,6 +34,8 @@ Copy `.env.example` to `.env` and configure:
 - `TOKEN_ENCRYPTION_KEY`: exactly 64 hexadecimal characters (32 random bytes). Keep it secret and back it up securely; losing it makes stored tokens unreadable.
 - `SESSION_SECRET`: long random secret used to sign session cookies.
 - `META_GRAPH_VERSION`: Graph API version supported by your Meta app (default in code is v27.0).
+- `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`: private AI provider settings; never expose the key to the Android app.
+- `META_MESSAGING_GRAPH_HOST`: defaults to `graph.instagram.com` for the Instagram Send API.
 
 Do not commit real secrets or share them in chat, screenshots, or source files.
 
@@ -44,7 +49,7 @@ Do not commit real secrets or share them in chat, screenshots, or source files.
 - This branch is under development and is not deployed to the live Render service.
 - The database and secrets must be configured before OAuth can save accounts.
 - Multiple shared Instagram accounts are stored; the backend exposes an account-selection endpoint.
-- Incoming text DMs are durably queued, but no worker processes the queue and no automated DM replies are sent. AI generation and message sending stay disabled until a complete test proves safe behavior.
+- The worker is a separate process and is not started by the web server. Do not deploy/start it until Meta permissions, token type, endpoint access, webhook subscription, and real-account end-to-end behavior are verified. Automation remains false by default.
 - Meta app review / business verification and Advanced Access may be required for accounts outside app-role testers.
 - Hosting/database providers may have free-tier limits, sleep behavior, or expiration policies; verify retention before using real customer data.
 
