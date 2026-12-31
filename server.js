@@ -4,6 +4,7 @@ import express from 'express';
 import session from 'express-session';
 import connectPgSimple from 'connect-pg-simple';
 import { verifyMetaSignature } from './lib/webhook-security.js';
+import { isSameOriginRequest } from './lib/request-security.js';
 import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
 import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, deactivateInstagramAccount } from './lib/account-store.js';
 
@@ -55,6 +56,15 @@ function configMissing() {
 }
 function validWebhookSignature(req) {
   return verifyMetaSignature(req.rawBody, req.get('x-hub-signature-256'), process.env.META_APP_SECRET);
+}
+function requireSameOrigin(req, res, next) {
+  const expectedOrigin = process.env.APP_ORIGIN || `${req.protocol}://${req.get('host')}`;
+  if (!isSameOriginRequest({
+    origin: req.get('origin'),
+    secFetchSite: req.get('sec-fetch-site'),
+    expectedOrigin
+  })) return res.status(403).json({ ok: false, error: 'Cross-origin request blocked.' });
+  next();
 }
 
 app.get('/api/status', async (req, res) => {
@@ -133,7 +143,7 @@ app.get('/auth/meta/callback', async (req, res) => {
   }
 });
 
-app.post('/api/accounts/select', async (req, res) => {
+app.post('/api/accounts/select', requireSameOrigin, async (req, res) => {
   const accountId = String(req.body.accountId || '');
   const account = (req.session.igAccounts || []).find((item) => item.id === accountId);
   if (!account) return res.status(403).json({ ok: false, error: 'Choose an account shared in this login session.' });
@@ -149,7 +159,7 @@ app.post('/api/accounts/select', async (req, res) => {
   }
 });
 
-app.post('/api/disconnect', async (req, res) => {
+app.post('/api/disconnect', requireSameOrigin, async (req, res) => {
   try {
     if (req.session.igAccountId) await deactivateInstagramAccount(req.session.igAccountId);
     req.session.destroy((error) => {
@@ -163,7 +173,7 @@ app.post('/api/disconnect', async (req, res) => {
   }
 });
 
-app.post('/api/instructions', async (req, res) => {
+app.post('/api/instructions', requireSameOrigin, async (req, res) => {
   if (!req.session.igAccountId) return res.status(401).json({ ok: false, error: 'Connect and select an Instagram account first.' });
   try {
     const account = await getInstagramAccount(req.session.igAccountId);
