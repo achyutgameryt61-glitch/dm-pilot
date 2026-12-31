@@ -19,7 +19,7 @@ test('sends text with bearer auth to Instagram Send API', async () => {
       return { ok: true, json: async () => ({ recipient_id: 'ig-user', message_id: 'out-1' }) };
     }
   });
-  assert.equal(request.url, 'https://graph.instagram.com/v27.0/ig-account/messages');
+  assert.equal(request.url, 'https://graph.facebook.com/v27.0/ig-account/messages');
   assert.equal(request.options.headers.authorization, 'Bearer token');
   assert.deepEqual(request.body, { recipient: { id: 'ig-user' }, message: { text: 'Hello!' } });
   assert.deepEqual(result, { messageId: 'out-1', recipientId: 'ig-user' });
