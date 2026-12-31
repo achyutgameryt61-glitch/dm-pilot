@@ -63,7 +63,7 @@ async function processOne() {
 
   // A failure here leaves status=sending; the recovery sweep marks it failed
   // for manual review instead of sending the same reply twice.
-  await completeWebhookMessage(item.id);
+  await completeWebhookMessage(item.id, { responseSent: true });
   return true;
 }
 
