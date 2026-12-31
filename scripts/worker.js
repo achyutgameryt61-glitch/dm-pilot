@@ -36,9 +36,9 @@ async function processOne() {
     await completeWebhookMessage(item.id, { expectedAttempt: item.attempts });
     return true;
   }
-  if (!item.account.pageId || !item.account.pageAccessToken) {
-    await failWebhookMessageProcessing(item.id, item.attempts, new Error('Linked Facebook Page access is missing; reconnect the Instagram account with Page messaging permissions.'));
-    console.error('DM skipped because linked Page messaging credentials are missing; reconnect is required.');
+  if (!item.account.accessToken) {
+    await failWebhookMessageProcessing(item.id, item.attempts, new Error('Instagram access token is missing; reconnect the Instagram account.'));
+    console.error('DM skipped because Instagram credentials are missing; reconnect is required.');
     return true;
   }
   let reply;
@@ -63,7 +63,7 @@ async function processOne() {
     return true;
   }
   try {
-    await sendInstagramTextMessage({ pageId: item.account.pageId, recipientId: item.senderId, pageAccessToken: item.account.pageAccessToken, text: reply });
+    await sendInstagramTextMessage({ instagramUserId: item.account.instagramUserId, recipientId: item.senderId, accessToken: item.account.accessToken, text: reply });
   } catch (error) {
     await failWebhookMessageSend(item.id, item.attempts, error);
     console.error('DM send failed; automatic retry suppressed to avoid duplicate replies.');
