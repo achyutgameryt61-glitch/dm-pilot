@@ -6,7 +6,7 @@ import session from 'express-session';
 import connectPgSimple from 'connect-pg-simple';
 import { verifyMetaSignature } from './lib/webhook-security.js';
 import { getVerifiedWebhookChallenge } from './lib/meta-webhook-verification.js';
-import { isSameOriginRequest, isValidAppOrigin } from './lib/request-security.js';
+import { isSameOriginRequest, isValidAppOrigin, isValidMetaRedirectUri } from './lib/request-security.js';
 import { extractIncomingMessages } from './lib/webhook-events.js';
 import { buildAutomationReadiness } from './lib/automation-readiness.js';
 import { applySecurityHeaders } from './lib/security-headers.js';
@@ -36,6 +36,9 @@ if (isProduction && !process.env.SESSION_SECRET) {
 }
 if (isProduction && !isValidAppOrigin(process.env.APP_ORIGIN, { requireHttps: true })) {
   throw new Error('APP_ORIGIN must be set to the exact HTTPS origin in production.');
+}
+if (isProduction && !isValidMetaRedirectUri(process.env.META_REDIRECT_URI, process.env.APP_ORIGIN)) {
+  throw new Error('META_REDIRECT_URI must exactly match APP_ORIGIN/auth/meta/callback in production.');
 }
 
 app.set('trust proxy', 1);
