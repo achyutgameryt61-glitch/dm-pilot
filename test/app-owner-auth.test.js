@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAppOwnerPasswordHash, verifyAppOwnerPassword, isValidAppOwnerPasswordHash, createLoginAttemptLimiter } from '../lib/app-owner-auth.js';
+import { createAppOwnerPasswordHash, verifyAppOwnerPassword, isValidAppOwnerPasswordHash, createLoginAttemptLimiter, createRequireOwnerAuth } from '../lib/app-owner-auth.js';
 
 test('creates a salted scrypt hash and verifies the owner password', async () => {
   const password = 'a-long-owner-password-2026';
@@ -71,4 +71,37 @@ test('limits repeated failed logins and resets after a successful login', () => 
 test('rejects unsafe rate-limiter configuration', () => {
   assert.throws(() => createLoginAttemptLimiter({ maxAttempts: 0 }), /Invalid login limiter/);
   assert.throws(() => createLoginAttemptLimiter({ maxEntries: 0 }), /Invalid login limiter/);
+});
+
+test('owner authorization middleware blocks unauthenticated requests without leaking data', () => {
+  const middleware = createRequireOwnerAuth({ enabled: true });
+  let statusCode;
+  let body;
+  let nextCalled = false;
+  const response = {
+    status(code) { statusCode = code; return this; },
+    json(value) { body = value; return this; }
+  };
+
+  middleware({ session: {} }, response, () => { nextCalled = true; });
+  assert.equal(statusCode, 401);
+  assert.deepEqual(body, {
+    ok: false,
+    code: 'OWNER_AUTH_REQUIRED',
+    error: 'DM Pilot owner login required.'
+  });
+  assert.equal(nextCalled, false);
+});
+
+test('owner authorization middleware permits only authenticated sessions or explicitly disabled development mode', () => {
+  const enabled = createRequireOwnerAuth({ enabled: true });
+  const disabled = createRequireOwnerAuth({ enabled: false });
+  let calls = 0;
+  const next = () => { calls += 1; };
+  const response = { status() { throw new Error('should not block'); }, json() { throw new Error('should not block'); } };
+
+  enabled({ session: { ownerAuthenticated: true } }, response, next);
+  disabled({ session: {} }, response, next);
+  enabled({ session: undefined }, response, () => { throw new Error('missing session must be denied'); });
+  assert.equal(calls, 2);
 });
