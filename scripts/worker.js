@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { readBoundedInteger } from '../lib/worker-config.js';
 import {
   claimNextWebhookMessage,
   completeWebhookMessage,
@@ -20,8 +21,12 @@ if (workerMissing.length) {
   throw new Error(`DM Pilot worker cannot start; configure: ${workerMissing.join(', ')}`);
 }
 
-const pollMs = Math.max(1000, Number(process.env.WORKER_POLL_MS || 3000));
-const maxAttempts = Math.max(1, Number(process.env.WORKER_MAX_ATTEMPTS || 5));
+const pollMs = readBoundedInteger(process.env.WORKER_POLL_MS, {
+  fallback: 3000, min: 1000, max: 60000, name: 'WORKER_POLL_MS'
+});
+const maxAttempts = readBoundedInteger(process.env.WORKER_MAX_ATTEMPTS, {
+  fallback: 5, min: 1, max: 10, name: 'WORKER_MAX_ATTEMPTS'
+});
 let stopping = false;
 let busy = false;
 
