@@ -17,6 +17,12 @@ import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings
 const app = express();
 const port = process.env.PORT || 3000;
 
+if (process.env.NODE_ENV === 'production' && !process.env.DATABASE_URL) {
+  throw new Error('DATABASE_URL must be set in production; in-memory sessions and storage are not production-safe.');
+}
+if (process.env.NODE_ENV === 'production' && !/^[a-f0-9]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || '')) {
+  throw new Error('TOKEN_ENCRYPTION_KEY must be a 64-character hexadecimal key in production.');
+}
 if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
   throw new Error('SESSION_SECRET must be set in production.');
 }
