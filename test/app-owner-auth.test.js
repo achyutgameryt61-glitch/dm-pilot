@@ -141,3 +141,25 @@ test('OAuth session rotation propagates session-store errors', async () => {
   const req = { session: { regenerate(callback) { callback(new Error('session store unavailable')); } } };
   await assert.rejects(regenerateSessionPreservingOwnerAuth(req), /session store unavailable/);
 });
+
+test('reserves login attempts synchronously and blocks the next attempt at the limit', () => {
+  let timestamp = 5000;
+  const limiter = createLoginAttemptLimiter({
+    windowMs: 60_000,
+    maxAttempts: 2,
+    maxEntries: 10,
+    now: () => timestamp
+  });
+
+  // Reservation happens before asynchronous password verification begins.
+  assert.equal(limiter.consumeAttempt('client-race').allowed, true);
+  assert.equal(limiter.consumeAttempt('client-race').allowed, true);
+  const blocked = limiter.consumeAttempt('client-race');
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.retryAfterSeconds, 60);
+
+  limiter.reset('client-race');
+  assert.equal(limiter.consumeAttempt('client-race').allowed, true);
+  timestamp += 60_001;
+  assert.equal(limiter.consumeAttempt('client-race').allowed, true);
+});
