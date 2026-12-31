@@ -7,6 +7,7 @@ import { verifyMetaSignature } from './lib/webhook-security.js';
 import { isSameOriginRequest } from './lib/request-security.js';
 import { extractIncomingMessages } from './lib/webhook-events.js';
 import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
+import { listManagedFacebookPages, matchPageToInstagramAccount } from './lib/meta-pages.js';
 import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, deactivateInstagramAccount, enqueueIncomingInstagramMessage } from './lib/account-store.js';
 
 const app = express();
@@ -115,24 +116,38 @@ app.get('/auth/meta/callback', async (req, res) => {
       redirectUri: process.env.META_REDIRECT_URI
     });
     const accounts = await listAssignedInstagramAccounts(token.accessToken);
+    let pages = [];
+    try {
+      pages = await listManagedFacebookPages(token.accessToken);
+    } catch (pageError) {
+      // Connection can still be saved for dashboard access, but sending stays unavailable
+      // until Meta grants the Page permissions needed for a Page access token.
+      console.warn('Linked Facebook Page access is not available for this login:', pageError.metaType || 'permission/configuration');
+    }
     if (!accounts.length) {
       return res.status(400).send('Meta login succeeded, but no Instagram professional accounts were shared with this app. Check the selected business portfolio and account permissions.');
     }
 
     const expiresAt = token.expiresIn === null ? null : new Date(Date.now() + token.expiresIn * 1000);
+    const connectedAccounts = [];
     for (const account of accounts) {
+      const page = matchPageToInstagramAccount(pages, account.id);
       await saveInstagramAccount({
         instagramUserId: account.id,
         username: account.username,
         accessToken: token.accessToken,
-        tokenExpiresAt: expiresAt
+        tokenExpiresAt: expiresAt,
+        pageId: page?.id || null,
+        pageName: page?.name || null,
+        pageAccessToken: page?.accessToken || null
       });
+      connectedAccounts.push({ ...account, pageReady: Boolean(page), pageName: page?.name || null });
     }
 
-    req.session.igAccounts = accounts;
-    if (accounts.length === 1) {
-      req.session.igAccountId = accounts[0].id;
-      req.session.igUsername = accounts[0].username;
+    req.session.igAccounts = connectedAccounts;
+    if (connectedAccounts.length === 1) {
+      req.session.igAccountId = connectedAccounts[0].id;
+      req.session.igUsername = connectedAccounts[0].username;
     } else {
       req.session.igAccountId = null;
       req.session.igUsername = null;
