@@ -26,7 +26,10 @@ if (process.env.NODE_ENV === 'production' && !process.env.DATABASE_URL) {
 if (process.env.NODE_ENV === 'production' && !/^[a-f0-9]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || '')) {
   throw new Error('TOKEN_ENCRYPTION_KEY must be a 64-character hexadecimal key in production.');
 }
-if (process.env.NODE_ENV === 'production' && !isValidAppOwnerPasswordHash(process.env.APP_OWNER_PASSWORD_HASH || '')) {\n  throw new Error('APP_OWNER_PASSWORD_HASH must be a valid DM Pilot scrypt password hash in production.');\n}\nif (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
+if (process.env.NODE_ENV === 'production' && !isValidAppOwnerPasswordHash(process.env.APP_OWNER_PASSWORD_HASH || '')) {
+  throw new Error('APP_OWNER_PASSWORD_HASH must be a valid DM Pilot scrypt password hash in production.');
+}
+if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
   throw new Error('SESSION_SECRET must be set in production.');
 }
 if (process.env.NODE_ENV === 'production' && !isValidAppOrigin(process.env.APP_ORIGIN, { requireHttps: true })) {
@@ -220,9 +223,11 @@ app.get('/auth/meta/callback', async (req, res) => {
       return res.status(400).send('Login was not completed or the security state did not match.');
     }
 
+    const ownerAuthenticated = req.session.ownerAuthenticated === true;
     await new Promise((resolve, reject) => {
       req.session.regenerate((error) => error ? reject(error) : resolve());
     });
+    if (ownerAuthenticated) req.session.ownerAuthenticated = true;
 
     const token = await exchangeUnifiedLoginCode({
       code: String(req.query.code),
