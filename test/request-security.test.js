@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isSameOriginRequest, isValidAppOrigin } from '../lib/request-security.js';
+import { isSameOriginRequest, isValidAppOrigin, isValidMetaRedirectUri } from '../lib/request-security.js';
 
 test('accepts valid public origins and optional trailing slash', () => {
   assert.equal(isValidAppOrigin('https://dm-pilot.example'), true);
@@ -43,4 +43,22 @@ test('rejects cross-origin, cross-site, malformed, and untrusted missing-origin 
   assert.equal(isSameOriginRequest({ origin: 'https://dm-pilot.example', expectedOrigin: 'https://dm-pilot.example/path' }), false);
   assert.equal(isSameOriginRequest({ expectedOrigin }), false);
   assert.equal(isSameOriginRequest({ expectedOrigin, secFetchSite: 'cross-site' }), false);
+});
+
+
+test('requires the Meta OAuth callback to match the configured app origin exactly', () => {
+  assert.equal(isValidMetaRedirectUri(
+    'https://dm-pilot.example/auth/meta/callback',
+    'https://dm-pilot.example'
+  ), true);
+  for (const value of [
+    'https://attacker.example/auth/meta/callback',
+    'http://dm-pilot.example/auth/meta/callback',
+    'https://dm-pilot.example/auth/meta/callback/',
+    'https://dm-pilot.example/auth/meta/callback?next=https://attacker.example',
+    'https://user@dm-pilot.example/auth/meta/callback'
+  ]) {
+    assert.equal(isValidMetaRedirectUri(value, 'https://dm-pilot.example'), false);
+  }
+  assert.equal(isValidMetaRedirectUri('https://dm-pilot.example/auth/meta/callback', 'not-an-origin'), false);
 });
