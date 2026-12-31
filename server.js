@@ -262,7 +262,7 @@ app.get('/api/inbox', requireSameOrigin, async (req, res) => {
     const account = await getInstagramAccount(req.session.igAccountId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
     const before = req.query.before || null;
-    if (before !== null && !/^\\d+$/.test(String(before))) {
+    if (before !== null && !/^\d+$/.test(String(before))) {
       return res.status(400).json({ ok: false, error: 'Invalid inbox cursor.' });
     }
     const limit = Math.max(1, Math.min(100, Number.parseInt(req.query.limit, 10) || 50));
