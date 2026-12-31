@@ -90,7 +90,7 @@ app.get('/api/status', async (req, res) => {
   });
 });
 
-app.get('/auth/meta', (req, res) => {
+app.get('/auth/meta', async (req, res) => {
   const missing = configMissing();
   if (missing.length) {
     return res.status(503).send(`DM Pilot setup is incomplete. Missing server configuration: ${missing.join(', ')}`);
@@ -103,7 +103,14 @@ app.get('/auth/meta', (req, res) => {
     redirectUri: process.env.META_REDIRECT_URI,
     state
   });
-  res.redirect(url);
+  try {
+    // The OAuth state must be durable before the browser leaves for Meta.
+    await saveSession(req);
+    res.redirect(url);
+  } catch (error) {
+    console.error('Could not persist OAuth session state:', error.message);
+    res.status(503).send('Could not start a secure Instagram login session. Please try again.');
+  }
 });
 
 app.get('/auth/meta/callback', async (req, res) => {
