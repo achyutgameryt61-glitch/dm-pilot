@@ -23,6 +23,7 @@ Copy `.env.example` to `.env` and configure:
 - `META_APP_ID` and `META_APP_SECRET`: Meta app credentials (never put these in Android/frontend code).
 - `META_CONFIG_ID`: Facebook Login for Business configuration ID used by Unified Login.
 - `META_REDIRECT_URI`: exact callback URL `https://YOUR_HOST/auth/meta/callback`.
+- `APP_ORIGIN`: optional exact public origin (for example `https://YOUR_HOST`) used to validate same-origin dashboard POST requests.
 - `META_VERIFY_TOKEN`: private random string used for webhook verification.
 - `DATABASE_URL`: PostgreSQL connection string.
 - `TOKEN_ENCRYPTION_KEY`: exactly 64 hexadecimal characters (32 random bytes). Keep it secret and back it up securely; losing it makes stored tokens unreadable.
