@@ -11,6 +11,7 @@ import {
 } from '../lib/account-store.js';
 import { generateInstagramReply } from '../lib/ai-reply.js';
 import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from '../lib/instagram-send.js';
+import { validateMetaGraphVersion } from '../lib/meta-graph.js';
 
 const workerMissing = [
   !process.env.DATABASE_URL && 'DATABASE_URL',
@@ -18,6 +19,7 @@ const workerMissing = [
   !process.env.AI_API_KEY && 'AI_API_KEY'
 ].filter(Boolean);
 if (workerMissing.length) throw new Error(`DM Pilot worker cannot start; configure: ${workerMissing.join(', ')}`);
+validateMetaGraphVersion(process.env.META_GRAPH_VERSION || 'v27.0');
 
 const pollMs = readBoundedInteger(process.env.WORKER_POLL_MS, { fallback: 3000, min: 1000, max: 60000, name: 'WORKER_POLL_MS' });
 const maxAttempts = readBoundedInteger(process.env.WORKER_MAX_ATTEMPTS, { fallback: 5, min: 1, max: 10, name: 'WORKER_MAX_ATTEMPTS' });
