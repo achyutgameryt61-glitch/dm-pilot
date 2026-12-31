@@ -11,7 +11,7 @@ test('subscribes the Instagram professional account to messages with its Instagr
     }
   });
   assert.equal(request.url.origin, 'https://graph.instagram.com');
-  assert.match(request.url.pathname, /\\/ig-123\\/subscribed_apps$/);
+  assert.match(request.url.pathname, /\/ig-123\/subscribed_apps$/);
   assert.equal(request.url.searchParams.get('subscribed_fields'), 'messages,messaging_postbacks');
   assert.equal(request.options.method, 'POST');
   assert.equal(request.options.headers.authorization, 'Bearer ig-token');
