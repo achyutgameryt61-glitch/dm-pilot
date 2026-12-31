@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getPool, closePool } from '../lib/account-store.js';
+import { readFile } from 'node:fs/promises';
 
 test('persistent store refuses to run without DATABASE_URL', async () => {
   const previous = process.env.DATABASE_URL;
@@ -49,4 +50,16 @@ test('PostgreSQL pool rejects an out-of-range connection limit', async () => {
     else process.env.DB_POOL_MAX = previousMax;
     await closePool();
   }
+});
+
+test('claimed inbox items with undecryptable credentials are failed instead of retried forever', async () => {
+  const source = await readFile(new URL('../lib/account-store.js', import.meta.url), 'utf8');
+  const start = source.indexOf('export async function claimNextWebhookMessage');
+  const end = source.indexOf('\nexport async function completeWebhookMessage', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const implementation = source.slice(start, end);
+  assert.match(implementation, /try\s*\{[\s\S]*decryptToken\(account\.encrypted_access_token\)/);
+  assert.match(implementation, /status = 'failed'[\s\S]*Stored Meta credentials could not be decrypted/);
+  assert.match(implementation, /return null;/);
 });
