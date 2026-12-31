@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { randomBytes } from 'node:crypto';
+import { isValidAppOwnerPasswordHash, verifyAppOwnerPassword, createLoginAttemptLimiter } from './lib/app-owner-auth.js';
 import express from 'express';
 import session from 'express-session';
 import connectPgSimple from 'connect-pg-simple';
@@ -25,7 +26,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.DATABASE_URL) {
 if (process.env.NODE_ENV === 'production' && !/^[a-f0-9]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || '')) {
   throw new Error('TOKEN_ENCRYPTION_KEY must be a 64-character hexadecimal key in production.');
 }
-if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
+if (process.env.NODE_ENV === 'production' && !isValidAppOwnerPasswordHash(process.env.APP_OWNER_PASSWORD_HASH || '')) {\n  throw new Error('APP_OWNER_PASSWORD_HASH must be a valid DM Pilot scrypt password hash in production.');\n}\nif (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
   throw new Error('SESSION_SECRET must be set in production.');
 }
 if (process.env.NODE_ENV === 'production' && !isValidAppOrigin(process.env.APP_ORIGIN, { requireHttps: true })) {
@@ -88,6 +89,14 @@ function requireSameOrigin(req, res, next) {
   next();
 }
 
+const ownerPasswordHash = process.env.APP_OWNER_PASSWORD_HASH || '';
+const loginLimiter = createLoginAttemptLimiter();
+
+function requireOwnerAuth(req, res, next) {
+  if (!ownerPasswordHash || req.session.ownerAuthenticated === true) return next();
+  return res.status(401).json({ ok: false, code: 'OWNER_AUTH_REQUIRED', error: 'DM Pilot owner login required.' });
+}
+
 function saveSession(req) {
   return new Promise((resolve, reject) => {
     req.session.save((error) => error ? reject(error) : resolve());
@@ -109,6 +118,59 @@ app.get('/health/ready', async (req, res) => {
     ok: readiness.ready,
     status: readiness.ready ? 'ready' : 'not_ready',
     checks: { database: readiness.ready ? 'available' : readiness.reason }
+  });
+});
+
+app.get('/api/owner/status', requireSameOrigin, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    required: Boolean(ownerPasswordHash),
+    authenticated: !ownerPasswordHash || req.session.ownerAuthenticated === true
+  });
+});
+
+app.post('/api/owner/login', requireSameOrigin, async (req, res) => {
+  if (!ownerPasswordHash) return res.status(503).json({ ok: false, error: 'Owner authentication is not configured.' });
+  const attempt = loginLimiter.check(req.ip || 'unknown');
+  if (!attempt.allowed) {
+    res.set('Retry-After', String(attempt.retryAfterSeconds));
+    return res.status(429).json({ ok: false, error: 'Too many login attempts. Please wait before trying again.' });
+  }
+
+  const password = req.body?.password;
+  let valid = false;
+  try {
+    valid = await verifyAppOwnerPassword(password, ownerPasswordHash);
+  } catch (error) {
+    console.error('Owner password verification failed:', error.message);
+    return res.status(503).json({ ok: false, error: 'Owner login is temporarily unavailable.' });
+  }
+  if (!valid) {
+    const limited = loginLimiter.recordFailure(req.ip || 'unknown');
+    if (!limited.allowed) res.set('Retry-After', String(limited.retryAfterSeconds));
+    return res.status(limited.allowed ? 401 : 429).json({ ok: false, error: limited.allowed ? 'Incorrect owner password.' : 'Too many login attempts. Please wait before trying again.' });
+  }
+
+  loginLimiter.reset(req.ip || 'unknown');
+  try {
+    await new Promise((resolve, reject) => req.session.regenerate((error) => error ? reject(error) : resolve()));
+    req.session.ownerAuthenticated = true;
+    await saveSession(req);
+    return res.json({ ok: true, authenticated: true });
+  } catch (error) {
+    console.error('Owner login session could not be saved:', error.message);
+    return res.status(503).json({ ok: false, error: 'Could not establish a secure owner session.' });
+  }
+});
+
+app.use('/api', requireOwnerAuth);
+app.use('/auth', requireOwnerAuth);
+
+app.post('/api/owner/logout', requireSameOrigin, (req, res) => {
+  req.session.destroy((error) => {
+    if (error) return res.status(500).json({ ok: false, error: 'Could not end the owner session.' });
+    res.clearCookie('dm_pilot.sid');
+    return res.json({ ok: true });
   });
 });
 
