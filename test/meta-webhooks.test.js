@@ -15,6 +15,7 @@ test('subscribes the linked Page to messages using its Page token', async () => 
   assert.equal(request.url.searchParams.get('subscribed_fields'), 'messages');
   assert.equal(request.options.method, 'POST');
   assert.equal(request.options.headers.authorization, 'Bearer page-token');
+  assert.equal(request.options.redirect, 'error');
   assert.deepEqual(result, { subscribed: true });
 });
 
