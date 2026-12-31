@@ -44,7 +44,7 @@ Do not add a nullable `owner_user_id` column and call that multi-tenancy. It wou
 3. Complete deployment-specific recovery procedures and validate owner login, logout, session rotation, rate limits, and OAuth-session preservation end to end.
 4. Define whether each installation has one owner or supports multiple team members.
 5. Only if a shared SaaS is explicitly chosen, implement workspace ownership and tenant-scoped SQL with migration/backfill and cross-tenant integration tests.
-6. Revisit disconnect semantics: deactivation must be scoped to the installation/workspace's connection record, not accidentally affect another customer's connection.
+6. Within a separate buyer installation, disconnect deactivates that installation's selected Instagram connection and clears only Instagram session fields; it keeps the DM Pilot owner signed in. If a shared database is ever introduced, deactivation must be scoped to the workspace connection record.
 
 ## Current risks and constraints
 
@@ -52,7 +52,7 @@ Do not add a nullable `owner_user_id` column and call that multi-tenancy. It wou
 - `account_settings` is keyed by the global Instagram account row.
 - Inbox and analytics are scoped by the selected account ID, but there is no durable workspace ownership check behind that selection.
 - `/api/accounts/select` checks the browser session's Meta-discovered account list; this is not a durable app-user authorization model.
-- `/api/disconnect` deactivates the shared Instagram account row. This is acceptable only within the current single-owner prototype assumption and must be redesigned before unrelated customers share a database.
+- `/api/disconnect` deactivates the selected Instagram account row and clears the current session's Instagram selection. This is acceptable only within the separate-installation/single-owner assumption; shared SaaS must scope connection records by workspace.
 - The worker processes global queued records and relies on account-level settings; a future tenant model must ensure every claimed job remains tied to the owning workspace.
 
 ## Release gate
