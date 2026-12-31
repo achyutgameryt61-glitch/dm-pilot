@@ -4,6 +4,7 @@ import express from 'express';
 import session from 'express-session';
 import connectPgSimple from 'connect-pg-simple';
 import { verifyMetaSignature } from './lib/webhook-security.js';
+import { getVerifiedWebhookChallenge } from './lib/meta-webhook-verification.js';
 import { isSameOriginRequest, isValidAppOrigin } from './lib/request-security.js';
 import { extractIncomingMessages } from './lib/webhook-events.js';
 import { buildAutomationReadiness } from './lib/automation-readiness.js';
@@ -344,13 +345,14 @@ app.post('/api/instructions', requireSameOrigin, async (req, res) => {
 });
 
 app.get('/webhook', (req, res) => {
-  const mode = req.query['hub.mode'];
-  const token = req.query['hub.verify_token'];
-  const challenge = req.query['hub.challenge'];
-  if (mode === 'subscribe' && token === process.env.META_VERIFY_TOKEN && challenge) {
-    return res.status(200).send(String(challenge));
-  }
-  res.sendStatus(403);
+  const challenge = getVerifiedWebhookChallenge({
+    mode: req.query['hub.mode'],
+    token: req.query['hub.verify_token'],
+    challenge: req.query['hub.challenge'],
+    verifyToken: process.env.META_VERIFY_TOKEN
+  });
+  if (challenge === null) return res.sendStatus(403);
+  return res.status(200).send(challenge);
 });
 
 app.post('/webhook', async (req, res) => {
