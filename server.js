@@ -4,7 +4,7 @@ import express from 'express';
 import session from 'express-session';
 import connectPgSimple from 'connect-pg-simple';
 import { verifyMetaSignature } from './lib/webhook-security.js';
-import { isSameOriginRequest } from './lib/request-security.js';
+import { isSameOriginRequest, isValidAppOrigin } from './lib/request-security.js';
 import { extractIncomingMessages } from './lib/webhook-events.js';
 import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
 import { listManagedFacebookPages, matchPageToInstagramAccount } from './lib/meta-pages.js';
@@ -15,6 +15,9 @@ const port = process.env.PORT || 3000;
 
 if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
   throw new Error('SESSION_SECRET must be set in production.');
+}
+if (process.env.NODE_ENV === 'production' && !isValidAppOrigin(process.env.APP_ORIGIN, { requireHttps: true })) {
+  throw new Error('APP_ORIGIN must be set to the exact HTTPS origin in production.');
 }
 
 app.set('trust proxy', 1);
@@ -50,7 +53,7 @@ app.use(express.static('public'));
 
 const required = [
   'META_APP_ID', 'META_APP_SECRET', 'META_CONFIG_ID',
-  'META_REDIRECT_URI', 'META_VERIFY_TOKEN',
+  'META_REDIRECT_URI', 'META_VERIFY_TOKEN', 'APP_ORIGIN',
   'DATABASE_URL', 'TOKEN_ENCRYPTION_KEY'
 ];
 function configMissing() {
@@ -60,7 +63,7 @@ function validWebhookSignature(req) {
   return verifyMetaSignature(req.rawBody, req.get('x-hub-signature-256'), process.env.META_APP_SECRET);
 }
 function requireSameOrigin(req, res, next) {
-  const expectedOrigin = process.env.APP_ORIGIN || `${req.protocol}://${req.get('host')}`;
+  const expectedOrigin = process.env.APP_ORIGIN;
   if (!isSameOriginRequest({
     origin: req.get('origin'),
     secFetchSite: req.get('sec-fetch-site'),
@@ -108,6 +111,10 @@ app.get('/auth/meta/callback', async (req, res) => {
     if (!req.query.code || !expectedState || req.query.state !== expectedState) {
       return res.status(400).send('Login was not completed or the security state did not match.');
     }
+
+    await new Promise((resolve, reject) => {
+      req.session.regenerate((error) => error ? reject(error) : resolve());
+    });
 
     const token = await exchangeUnifiedLoginCode({
       code: String(req.query.code),
