@@ -9,7 +9,7 @@ import { extractIncomingMessages } from './lib/webhook-events.js';
 import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
 import { listManagedFacebookPages, matchPageToInstagramAccount } from './lib/meta-pages.js';
 import { subscribePageToInstagramMessages } from './lib/meta-webhooks.js';
-import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, getAccountSettings, deactivateInstagramAccount, enqueueIncomingInstagramMessage } from './lib/account-store.js';
+import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, getAccountSettings, getAccountAnalytics, deactivateInstagramAccount, enqueueIncomingInstagramMessage } from './lib/account-store.js';
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -220,6 +220,21 @@ app.post('/api/disconnect', requireSameOrigin, async (req, res) => {
   } catch (error) {
     console.error('Disconnect failed:', error.message);
     res.status(503).json({ ok: false });
+  }
+});
+
+app.get('/api/analytics', requireSameOrigin, async (req, res) => {
+  if (!req.session.igAccountId) {
+    return res.status(401).json({ ok: false, error: 'Connect and select an Instagram account first.' });
+  }
+  try {
+    const account = await getInstagramAccount(req.session.igAccountId);
+    if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
+    const analytics = await getAccountAnalytics(account.id);
+    return res.json({ ok: true, analytics });
+  } catch (error) {
+    console.error('Loading analytics failed:', error.message);
+    return res.status(503).json({ ok: false, error: 'Could not load analytics from persistent storage.' });
   }
 });
 
