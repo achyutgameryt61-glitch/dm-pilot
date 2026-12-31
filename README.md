@@ -1,27 +1,51 @@
-# DM Pilot — Instagram AI Reply (starter)
+# DM Pilot — Instagram AI Reply
 
-This is an early development scaffold, not a production-ready Instagram automation service.
+DM Pilot is an early-stage Instagram professional-account messaging app. The dashboard is preserved while the backend is being built and validated.
 
-## What is included
-- Mobile-friendly dashboard
-- Meta OAuth login scaffold
-- Webhook verification endpoint
-- Session-based demo storage for instructions
+## Current backend foundation
+- Meta Unified Login authorization using a Facebook Login for Business `config_id`.
+- OAuth state validation and server-side authorization-code exchange.
+- Instagram account discovery through `/me/assigned_instagram_accounts`.
+- PostgreSQL storage for connected accounts and reply instructions.
+- AES-256-GCM encryption for access tokens at rest.
+- Meta webhook signature verification and a durable webhook-event deduplication table.
+- Automated replies remain disabled until webhook subscription, message handling, AI generation, sending, and end-to-end tests are complete.
+
+## Requirements
+- Node.js 20+
+- PostgreSQL database
+- Meta app configured for Instagram API with Unified Login and a System-user access token configuration
+- HTTPS callback URL registered in Meta
+
+## Environment
+Copy `.env.example` to `.env` and configure:
+- `META_APP_ID` and `META_APP_SECRET`: Meta app credentials (never put these in Android/frontend code).
+- `META_CONFIG_ID`: Facebook Login for Business configuration ID used by Unified Login.
+- `META_REDIRECT_URI`: exact callback URL `https://YOUR_HOST/auth/meta/callback`.
+- `META_VERIFY_TOKEN`: private random string used for webhook verification.
+- `DATABASE_URL`: PostgreSQL connection string.
+- `TOKEN_ENCRYPTION_KEY`: exactly 64 hexadecimal characters (32 random bytes). Keep it secret and back it up securely; losing it makes stored tokens unreadable.
+- `SESSION_SECRET`: long random secret used to sign session cookies.
+- `META_GRAPH_VERSION`: Graph API version supported by your Meta app (default in code is v27.0).
+
+Do not commit real secrets or share them in chat, screenshots, or source files.
+
+## Setup
+1. Install dependencies: `npm install`.
+2. Apply the database schema: `npm run db:migrate`.
+3. Start the server: `npm start`.
+4. Open the app over HTTPS and use the connect flow.
 
 ## Important limitations
-- No live DM auto-reply is implemented yet.
-- OAuth scopes, endpoints, account discovery and webhook payloads must be checked against the current Meta Instagram API documentation and the exact account type.
-- The temporary session token storage is not suitable for production. Implement encrypted persistent storage, account ownership checks, CSRF protection, rate limiting, webhook signature validation, and secure session storage before real users.
-- Meta app review / business verification may be required for permissions and use beyond app-role testers.
-- AI API calls cost money unless a provider offers a free allowance. Never expose provider keys in frontend code.
+- This branch is under development and is not deployed to the live Render service.
+- The database and secrets must be configured before OAuth can save accounts.
+- Multiple shared Instagram accounts are stored; the backend exposes an account-selection endpoint.
+- No automated DM replies are sent. Message processing and sending stay disabled until a complete test proves safe behavior.
+- Meta app review / business verification and Advanced Access may be required for accounts outside app-role testers.
+- Hosting/database providers may have free-tier limits, sleep behavior, or expiration policies; verify retention before using real customer data.
 
-## Run locally
-1. Copy `.env.example` to `.env` and fill credentials.
-2. Run `npm install`
-3. Run `npm start`
-4. Open `http://localhost:3000`
+## Tests
+Run `npm test`. GitHub Actions also runs the Node test suite for pull requests to `main`.
 
-## Deploy
-Deploy to a Node.js host that supports HTTPS, environment variables, and persistent sessions. Set `APP_BASE_URL` and `META_REDIRECT_URI` to the exact deployed callback URL `/auth/meta/callback`.
-
-Official Meta documentation: https://developers.facebook.com/docs/instagram-platform/
+Official Meta documentation:
+https://developers.facebook.com/documentation/instagram-platform/
