@@ -33,6 +33,17 @@ test('calls OpenAI-compatible API, applies a timeout, and returns plain text', a
   assert.equal(reply, 'Hello!');
 });
 
+test('aborts an AI request when its timeout expires', async () => {
+  await assert.rejects(generateInstagramReply({
+    incomingText: 'Hi',
+    apiKey: 'test',
+    timeoutMs: 5,
+    fetchImpl: (_url, options) => new Promise((resolve, reject) => {
+      options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+    })
+  }), (error) => error.name === 'TimeoutError');
+});
+
 test('does not expose provider error body', async () => {
   await assert.rejects(generateInstagramReply({
     incomingText: 'Hi', apiKey: 'test',
