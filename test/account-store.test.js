@@ -22,6 +22,8 @@ test('PostgreSQL pool applies the configured connection limit', async () => {
       process.env.DB_POOL_MAX = value;
       const pool = getPool();
       assert.equal(pool.options.max, Number(value));
+      assert.equal(pool.options.statement_timeout, 15_000);
+      assert.equal(pool.options.idle_in_transaction_session_timeout, 30_000);
       await closePool();
     }
   } finally {
