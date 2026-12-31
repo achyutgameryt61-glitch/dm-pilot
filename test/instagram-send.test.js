@@ -10,25 +10,31 @@ test('enforces standard 24-hour reply window', () => {
   assert.equal(isWithinInstagramReplyWindow('bad', now), false);
 });
 
-test('sends text with bearer auth to Instagram Send API', async () => {
+test('sends via linked Page ID with Page token and RESPONSE messaging type', async () => {
   let request;
   const result = await sendInstagramTextMessage({
-    instagramAccountId: 'ig-account', recipientId: 'ig-user', accessToken: 'token', text: 'Hello!',
+    pageId: 'page-1', recipientId: 'ig-scoped-user', pageAccessToken: 'page-token', text: 'Hello!',
     fetchImpl: async (url, options) => {
       request = { url: String(url), options, body: JSON.parse(options.body) };
-      return { ok: true, json: async () => ({ recipient_id: 'ig-user', message_id: 'out-1' }) };
+      return { ok: true, json: async () => ({ recipient_id: 'ig-scoped-user', message_id: 'out-1' }) };
     }
   });
-  assert.equal(request.url, 'https://graph.facebook.com/v27.0/ig-account/messages');
-  assert.equal(request.options.headers.authorization, 'Bearer token');
-  assert.deepEqual(request.body, { recipient: { id: 'ig-user' }, message: { text: 'Hello!' } });
-  assert.deepEqual(result, { messageId: 'out-1', recipientId: 'ig-user' });
+  assert.equal(request.url, 'https://graph.facebook.com/v27.0/page-1/messages');
+  assert.equal(request.options.headers.authorization, 'Bearer page-token');
+  assert.deepEqual(request.body, {
+    recipient: { id: 'ig-scoped-user' },
+    messaging_type: 'RESPONSE',
+    message: { text: 'Hello!' }
+  });
+  assert.deepEqual(result, { messageId: 'out-1', recipientId: 'ig-scoped-user' });
 });
 
-test('rejects invalid payload and provider errors', async () => {
-  await assert.rejects(sendInstagramTextMessage({ instagramAccountId: 'a', recipientId: 'b', accessToken: 't', text: ' ' }), /non-empty/);
+test('requires a Page token and rejects provider errors', async () => {
   await assert.rejects(sendInstagramTextMessage({
-    instagramAccountId: 'a', recipientId: 'b', accessToken: 't', text: 'hello',
+    pageId: 'p', recipientId: 'u', pageAccessToken: '', text: 'Hello'
+  }), /Page access token/);
+  await assert.rejects(sendInstagramTextMessage({
+    pageId: 'p', recipientId: 'u', pageAccessToken: 't', text: 'hello',
     fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({ error: { code: 10 } }) })
   }), (error) => error.message === 'Meta Instagram message send failed.' && error.metaCode === 10);
 });
