@@ -54,6 +54,12 @@ async function processOne() {
     console.error('DM AI generation failed:', result?.status || 'unknown');
     return true;
   }
+  // Recheck credential validity after AI generation before reserving a send.
+  if (isTokenExpired(item.account.tokenExpiresAt)) {
+    await failWebhookMessageProcessing(item.id, new Error('Meta account access token expired during reply generation; reconnect the Instagram account.'));
+    console.error('DM skipped because the Meta account access token expired during reply generation.');
+    return true;
+  }
   // Recheck after AI generation so the 24-hour window cannot expire before send reservation.
   if (!isWithinInstagramReplyWindow(item.timestamp)) {
     await completeWebhookMessage(item.id);
