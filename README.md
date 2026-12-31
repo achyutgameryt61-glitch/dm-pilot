@@ -30,7 +30,7 @@ Copy `.env.example` to `.env` and configure:
 - `META_APP_ID` and `META_APP_SECRET`: Meta app credentials (never put these in Android/frontend code).
 - `META_CONFIG_ID`: Facebook Login for Business configuration ID used by Unified Login. The configuration must grant `pages_show_list`, `pages_read_engagement`, `pages_manage_metadata`, `instagram_basic`, and `instagram_manage_messages` for Page discovery and messaging; confirm the Page has the `MESSAGING` task.
 - `META_REDIRECT_URI`: exact callback URL `https://YOUR_HOST/auth/meta/callback`.
-- `APP_ORIGIN`: optional exact public origin (for example `https://YOUR_HOST`) used to validate same-origin dashboard POST requests.
+- `APP_ORIGIN`: exact public origin (for example `https://YOUR_HOST`, with no path) used to validate same-origin dashboard POST requests; required and HTTPS-only in production.
 - `META_VERIFY_TOKEN`: private random string used for webhook verification.
 - `DATABASE_URL`: PostgreSQL connection string.
 - `TOKEN_ENCRYPTION_KEY`: exactly 64 hexadecimal characters (32 random bytes). Keep it secret and back it up securely; losing it makes stored tokens unreadable.
