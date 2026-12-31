@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readBoundedInteger } from '../lib/worker-config.js';
+
+test('uses defaults when worker settings are absent', () => {
+  assert.equal(readBoundedInteger(undefined, { fallback: 3000, min: 1000, max: 60000, name: 'WORKER_POLL_MS' }), 3000);
+});
+
+test('accepts valid bounded worker settings', () => {
+  assert.equal(readBoundedInteger('1500', { fallback: 3000, min: 1000, max: 60000, name: 'WORKER_POLL_MS' }), 1500);
+  assert.equal(readBoundedInteger('5', { fallback: 5, min: 1, max: 10, name: 'WORKER_MAX_ATTEMPTS' }), 5);
+});
+
+test('rejects malformed, fractional, unsafe and out-of-range settings', () => {
+  for (const value of ['NaN', 'Infinity', '1.5', '0', '-1', '999999999999999999999', '60001']) {
+    assert.throws(
+      () => readBoundedInteger(value, { fallback: 3000, min: 1000, max: 60000, name: 'WORKER_POLL_MS' }),
+      /WORKER_POLL_MS must be an integer/
+    );
+  }
+  assert.throws(
+    () => readBoundedInteger('11', { fallback: 5, min: 1, max: 10, name: 'WORKER_MAX_ATTEMPTS' }),
+    /WORKER_MAX_ATTEMPTS must be an integer/
+  );
+});
