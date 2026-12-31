@@ -56,7 +56,7 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
     const claimed = await claimNextWebhookMessage(5);
     assert.ok(claimed);
     assert.equal(claimed.eventKey, message.eventKey);
-    assert.equal(claimed.account.pageAccessToken, 'page-token-secret');
+    assert.equal(claimed.account.accessToken, 'user-token-secret');
     assert.equal(claimed.account.automationEnabled, true);
 
     assert.equal(await markWebhookMessageSending(claimed.id, claimed.attempts), true);
