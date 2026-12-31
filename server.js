@@ -8,6 +8,7 @@ import { isSameOriginRequest, isValidAppOrigin } from './lib/request-security.js
 import { extractIncomingMessages } from './lib/webhook-events.js';
 import { buildAutomationReadiness } from './lib/automation-readiness.js';
 import { applySecurityHeaders } from './lib/security-headers.js';
+import { checkDatabaseReadiness } from './lib/runtime-health.js';
 import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
 import { listManagedFacebookPages, matchPageToInstagramAccount } from './lib/meta-pages.js';
 import { subscribePageToInstagramMessages } from './lib/meta-webhooks.js';
@@ -84,6 +85,24 @@ function saveSession(req) {
     req.session.save((error) => error ? reject(error) : resolve());
   });
 }
+
+app.get('/health/live', (req, res) => {
+  res.status(200).json({ ok: true, status: 'alive' });
+});
+
+app.get('/health/ready', async (req, res) => {
+  let readiness;
+  try {
+    readiness = await checkDatabaseReadiness(getPool());
+  } catch {
+    readiness = { ready: false, reason: 'database_not_configured' };
+  }
+  return res.status(readiness.ready ? 200 : 503).json({
+    ok: readiness.ready,
+    status: readiness.ready ? 'ready' : 'not_ready',
+    checks: { database: readiness.ready ? 'available' : readiness.reason }
+  });
+});
 
 app.get('/api/status', async (req, res) => {
   res.json({
