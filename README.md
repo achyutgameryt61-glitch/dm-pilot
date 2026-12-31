@@ -9,7 +9,8 @@ DM Pilot is an early-stage Instagram professional-account messaging app. The das
 - PostgreSQL storage for connected accounts and reply instructions.
 - AES-256-GCM encryption for access tokens at rest.
 - Meta webhook signature verification, PostgreSQL-backed OAuth sessions, and a durable webhook-event deduplication table.
-- A pure incoming-message normalizer that filters echoes/non-text events and derives stable deduplication keys; it is not yet connected to reply processing.
+- A durable PostgreSQL webhook inbox: verified text DMs are queued before Meta receives HTTP 200, and duplicate message IDs are ignored.
+- A migration runner that applies numbered SQL migrations once, with transaction and rollback support.
 - Automated replies remain disabled until webhook subscription, message handling, AI generation, sending, and end-to-end tests are complete.
 
 ## Requirements
@@ -42,7 +43,7 @@ Do not commit real secrets or share them in chat, screenshots, or source files.
 - This branch is under development and is not deployed to the live Render service.
 - The database and secrets must be configured before OAuth can save accounts.
 - Multiple shared Instagram accounts are stored; the backend exposes an account-selection endpoint.
-- No automated DM replies are sent. Message processing and sending stay disabled until a complete test proves safe behavior.
+- Incoming text DMs are durably queued, but no worker processes the queue and no automated DM replies are sent. AI generation and message sending stay disabled until a complete test proves safe behavior.
 - Meta app review / business verification and Advanced Access may be required for accounts outside app-role testers.
 - Hosting/database providers may have free-tier limits, sleep behavior, or expiration policies; verify retention before using real customer data.
 
