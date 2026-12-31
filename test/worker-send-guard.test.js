@@ -67,3 +67,17 @@ test('database inbox transitions reject stale claim attempts', async () => {
     assert.match(implementation, /attempts\s*=\s*\$\d+/, name + ' must compare the claim attempt');
   }
 });
+
+
+test('worker fences both post-generation skip completions to the current claim attempt', async () => {
+  const source = await readFile(new URL('../scripts/worker.js', import.meta.url), 'utf8');
+  const expiryGuard = source.indexOf("if (!isWithinInstagramReplyWindow(item.timestamp))", source.indexOf('reply = await generateInstagramReply'));
+  const expiryCompletion = source.indexOf('completeWebhookMessage(item.id, { expectedAttempt: item.attempts })', expiryGuard);
+  const reservationGuard = source.indexOf('if (!await markWebhookMessageSending(item.id, item.attempts))', expiryGuard);
+  const reservationCompletion = source.indexOf('completeWebhookMessage(item.id, { expectedAttempt: item.attempts })', reservationGuard);
+  assert.notEqual(expiryGuard, -1, 'post-generation expiry guard must exist');
+  assert.ok(expiryCompletion > expiryGuard && expiryCompletion < reservationGuard,
+    'expired reply window must clear only the current claim');
+  assert.ok(reservationCompletion > reservationGuard,
+    'declined send reservation must clear only the current claim');
+});
