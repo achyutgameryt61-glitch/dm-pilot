@@ -1,6 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isSameOriginRequest } from '../lib/request-security.js';
+import { isSameOriginRequest, isValidAppOrigin } from '../lib/request-security.js';
+
+test('accepts valid public origins and optional trailing slash', () => {
+  assert.equal(isValidAppOrigin('https://dm-pilot.example'), true);
+  assert.equal(isValidAppOrigin('https://dm-pilot.example/'), true);
+  assert.equal(isValidAppOrigin('https://dm-pilot.example', { requireHttps: true }), true);
+  assert.equal(isValidAppOrigin('http://localhost:3000'), true);
+});
+
+test('rejects unsafe or non-origin APP_ORIGIN values', () => {
+  for (const value of [
+    '', 'not-a-url', 'javascript:alert(1)', 'https://user:pass@example.com',
+    'https://example.com/path', 'https://example.com?x=1', 'https://example.com#x'
+  ]) assert.equal(isValidAppOrigin(value), false, String(value));
+  assert.equal(isValidAppOrigin('http://dm-pilot.example', { requireHttps: true }), false);
+});
 
 test('accepts same-origin browser requests', () => {
   assert.equal(isSameOriginRequest({
@@ -15,5 +30,6 @@ test('rejects cross-origin, cross-site, malformed, and missing-origin requests',
   assert.equal(isSameOriginRequest({ origin: 'https://attacker.example', expectedOrigin }), false);
   assert.equal(isSameOriginRequest({ origin: 'https://dm-pilot.example', secFetchSite: 'cross-site', expectedOrigin }), false);
   assert.equal(isSameOriginRequest({ origin: 'null', expectedOrigin }), false);
+  assert.equal(isSameOriginRequest({ origin: 'https://dm-pilot.example', expectedOrigin: 'https://dm-pilot.example/path' }), false);
   assert.equal(isSameOriginRequest({ expectedOrigin }), false);
 });
