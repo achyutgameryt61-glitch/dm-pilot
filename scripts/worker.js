@@ -33,11 +33,11 @@ async function processOne() {
   const item = await claimNextWebhookMessage(maxAttempts);
   if (!item) return false;
   if (!item.account.automationEnabled || !isWithinInstagramReplyWindow(item.timestamp)) {
-    await completeWebhookMessage(item.id);
+    await completeWebhookMessage(item.id, { expectedAttempt: item.attempts });
     return true;
   }
   if (!item.account.pageId || !item.account.pageAccessToken) {
-    await failWebhookMessageProcessing(item.id, new Error('Linked Facebook Page access is missing; reconnect the Instagram account with Page messaging permissions.'));
+    await failWebhookMessageProcessing(item.id, item.attempts, new Error('Linked Facebook Page access is missing; reconnect the Instagram account with Page messaging permissions.'));
     console.error('DM skipped because linked Page messaging credentials are missing; reconnect is required.');
     return true;
   }
@@ -45,7 +45,7 @@ async function processOne() {
   try {
     reply = await generateInstagramReply({ incomingText: item.messageText, replyInstructions: item.account.replyInstructions });
   } catch (error) {
-    const result = await retryWebhookMessage(item.id, error, maxAttempts);
+    const result = await retryWebhookMessage(item.id, item.attempts, error, maxAttempts);
     console.error('DM AI generation failed:', result?.status || 'unknown');
     return true;
   }
@@ -55,7 +55,7 @@ async function processOne() {
     console.info('DM skipped because its Instagram reply window expired during AI generation.');
     return true;
   }
-  if (!await markWebhookMessageSending(item.id)) {
+  if (!await markWebhookMessageSending(item.id, item.attempts)) {
     // Automation may have been disabled while the AI request was running.
     // Clear the lease instead of leaving this item processing until timeout.
     await completeWebhookMessage(item.id);
@@ -65,11 +65,11 @@ async function processOne() {
   try {
     await sendInstagramTextMessage({ pageId: item.account.pageId, recipientId: item.senderId, pageAccessToken: item.account.pageAccessToken, text: reply });
   } catch (error) {
-    await failWebhookMessageSend(item.id, error);
+    await failWebhookMessageSend(item.id, item.attempts, error);
     console.error('DM send failed; automatic retry suppressed to avoid duplicate replies.');
     return true;
   }
-  await completeWebhookMessage(item.id, { responseSent: true });
+  await completeWebhookMessage(item.id, { responseSent: true, expectedAttempt: item.attempts });
   return true;
 }
 

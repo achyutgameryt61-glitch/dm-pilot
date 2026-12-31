@@ -20,7 +20,7 @@ test('worker rechecks the 24-hour reply window after AI generation and immediate
   const source = await readFile(new URL('../scripts/worker.js', import.meta.url), 'utf8');
   const aiGeneration = source.indexOf('reply = await generateInstagramReply');
   const secondWindowCheck = source.indexOf('isWithinInstagramReplyWindow(item.timestamp)', aiGeneration);
-  const sendReservation = source.indexOf('markWebhookMessageSending(item.id)', aiGeneration);
+  const sendReservation = source.indexOf('markWebhookMessageSending(item.id, item.attempts)', aiGeneration);
   assert.notEqual(aiGeneration, -1, 'AI generation must exist');
   assert.notEqual(secondWindowCheck, -1, 'reply window must be checked again after AI generation');
   assert.ok(secondWindowCheck < sendReservation, 'reply window recheck must happen before send reservation');
@@ -45,4 +45,25 @@ test('worker completes an inbox item when send reservation is declined', async (
   assert.notEqual(reservation, -1, 'send reservation guard must exist');
   assert.notEqual(completion, -1, 'declined reservation must clear the inbox lease');
   assert.ok(completion < sendCall, 'declined reservation must be completed before any send call');
+});
+
+
+test('worker passes the claim attempt to every inbox state transition to fence stale workers', async () => {
+  const source = await readFile(new URL('../scripts/worker.js', import.meta.url), 'utf8');
+  assert.match(source, /retryWebhookMessage\(item\.id, item\.attempts,/);
+  assert.match(source, /failWebhookMessageProcessing\(item\.id, item\.attempts,/);
+  assert.match(source, /markWebhookMessageSending\(item\.id, item\.attempts\)/);
+  assert.match(source, /failWebhookMessageSend\(item\.id, item\.attempts,/);
+  assert.match(source, /completeWebhookMessage\(item\.id, \{[^}]*expectedAttempt: item\.attempts/);
+});
+
+test('database inbox transitions reject stale claim attempts', async () => {
+  const source = await readFile(new URL('../lib/account-store.js', import.meta.url), 'utf8');
+  for (const name of ['retryWebhookMessage', 'completeWebhookMessage', 'failWebhookMessageProcessing', 'markWebhookMessageSending', 'failWebhookMessageSend']) {
+    const start = source.indexOf('export async function ' + name);
+    const end = source.indexOf('\nexport async function', start + 30);
+    assert.notEqual(start, -1, name + ' must exist');
+    const implementation = source.slice(start, end === -1 ? undefined : end);
+    assert.match(implementation, /attempts\s*=\s*\$\d+/, name + ' must compare the claim attempt');
+  }
 });
