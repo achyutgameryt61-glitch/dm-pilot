@@ -261,8 +261,19 @@ app.get('/api/inbox', requireSameOrigin, async (req, res) => {
   try {
     const account = await getInstagramAccount(req.session.igAccountId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
-    const messages = await getAccountInboxMessages(account.id, req.query.limit);
-    return res.json({ ok: true, messages });
+    const before = req.query.before || null;
+    if (before !== null && !/^\\d+$/.test(String(before))) {
+      return res.status(400).json({ ok: false, error: 'Invalid inbox cursor.' });
+    }
+    const limit = Math.max(1, Math.min(100, Number.parseInt(req.query.limit, 10) || 50));
+    const messages = await getAccountInboxMessages(account.id, limit, before);
+    const hasMore = messages.length === limit;
+    return res.json({
+      ok: true,
+      messages,
+      hasMore,
+      nextCursor: hasMore ? messages[messages.length - 1].id : null
+    });
   } catch (error) {
     console.error('Loading inbox failed:', error.message);
     return res.status(503).json({ ok: false, error: 'Could not load inbox from persistent storage.' });
