@@ -25,11 +25,19 @@ test('accepts same-origin browser requests', () => {
   }), true);
 });
 
-test('rejects cross-origin, cross-site, malformed, and missing-origin requests', () => {
+test('accepts same-origin fetch metadata when GET omits the Origin header', () => {
+  assert.equal(isSameOriginRequest({
+    secFetchSite: 'same-origin',
+    expectedOrigin: 'https://dm-pilot.example'
+  }), true);
+});
+
+test('rejects cross-origin, cross-site, malformed, and untrusted missing-origin requests', () => {
   const expectedOrigin = 'https://dm-pilot.example';
   assert.equal(isSameOriginRequest({ origin: 'https://attacker.example', expectedOrigin }), false);
   assert.equal(isSameOriginRequest({ origin: 'https://dm-pilot.example', secFetchSite: 'cross-site', expectedOrigin }), false);
   assert.equal(isSameOriginRequest({ origin: 'null', expectedOrigin }), false);
   assert.equal(isSameOriginRequest({ origin: 'https://dm-pilot.example', expectedOrigin: 'https://dm-pilot.example/path' }), false);
   assert.equal(isSameOriginRequest({ expectedOrigin }), false);
+  assert.equal(isSameOriginRequest({ expectedOrigin, secFetchSite: 'cross-site' }), false);
 });
