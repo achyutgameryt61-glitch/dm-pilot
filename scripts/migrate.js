@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { readFile } from 'node:fs/promises';
 import { getPool, closePool } from '../lib/account-store.js';
 
