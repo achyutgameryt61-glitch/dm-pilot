@@ -19,26 +19,28 @@ import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings
 
 const app = express();
 const port = process.env.PORT || 3000;
+// HTTPS app origins are treated as production even if the host omits NODE_ENV.
+const isProduction = process.env.NODE_ENV === 'production' || /^https:\/\//i.test(process.env.APP_ORIGIN || '');
 
-if (process.env.NODE_ENV === 'production' && !process.env.DATABASE_URL) {
+if (isProduction && !process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL must be set in production; in-memory sessions and storage are not production-safe.');
 }
-if (process.env.NODE_ENV === 'production' && !/^[a-f0-9]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || '')) {
+if (isProduction && !/^[a-f0-9]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || '')) {
   throw new Error('TOKEN_ENCRYPTION_KEY must be a 64-character hexadecimal key in production.');
 }
-if (process.env.NODE_ENV === 'production' && !isValidAppOwnerPasswordHash(process.env.APP_OWNER_PASSWORD_HASH || '')) {
+if (isProduction && !isValidAppOwnerPasswordHash(process.env.APP_OWNER_PASSWORD_HASH || '')) {
   throw new Error('APP_OWNER_PASSWORD_HASH must be a valid DM Pilot scrypt password hash in production.');
 }
-if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
+if (isProduction && !process.env.SESSION_SECRET) {
   throw new Error('SESSION_SECRET must be set in production.');
 }
-if (process.env.NODE_ENV === 'production' && !isValidAppOrigin(process.env.APP_ORIGIN, { requireHttps: true })) {
+if (isProduction && !isValidAppOrigin(process.env.APP_ORIGIN, { requireHttps: true })) {
   throw new Error('APP_ORIGIN must be set to the exact HTTPS origin in production.');
 }
 
 app.set('trust proxy', 1);
 app.use((req, res, next) => {
-  applySecurityHeaders(res, { production: process.env.NODE_ENV === 'production' });
+  applySecurityHeaders(res, { production: isProduction });
   next();
 });
 app.use(express.json({
@@ -65,7 +67,7 @@ app.use(session({
   cookie: {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: isProduction,
     maxAge: 12 * 60 * 60 * 1000
   }
 }));
@@ -95,7 +97,7 @@ function requireSameOrigin(req, res, next) {
 const ownerPasswordHash = process.env.APP_OWNER_PASSWORD_HASH || '';
 const loginLimiter = createLoginAttemptLimiter();
 
-const requireOwnerAuth = createRequireOwnerAuth({ enabled: Boolean(ownerPasswordHash) });
+const requireOwnerAuth = createRequireOwnerAuth({ enabled: Boolean(ownerPasswordHash) || isProduction });
 
 function saveSession(req) {
   return new Promise((resolve, reject) => {
