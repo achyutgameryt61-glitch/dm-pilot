@@ -1,11 +1,12 @@
 import 'dotenv/config';
-import { readBoundedInteger, isRecoverySweepDue } from '../lib/worker-config.js';
+import { readBoundedInteger, isRecoverySweepDue, isTokenExpired } from '../lib/worker-config.js';
 import {
   claimNextWebhookMessage,
   completeWebhookMessage,
   retryWebhookMessage,
   markWebhookMessageSending,
   failWebhookMessageSend,
+  failWebhookMessageProcessing,
   expireUncertainWebhookSends,
   closePool
 } from '../lib/account-store.js';
@@ -33,6 +34,11 @@ async function processOne() {
   if (!item) return false;
   if (!item.account.automationEnabled || !isWithinInstagramReplyWindow(item.timestamp)) {
     await completeWebhookMessage(item.id);
+    return true;
+  }
+  if (isTokenExpired(item.account.tokenExpiresAt)) {
+    await failWebhookMessageProcessing(item.id, new Error('Meta account access token has expired; reconnect the Instagram account.'));
+    console.error('DM skipped because the Meta account access token has expired; reconnect is required.');
     return true;
   }
   if (!item.account.pageId || !item.account.pageAccessToken) {
