@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { randomBytes } from 'node:crypto';
-import { isValidAppOwnerPasswordHash, verifyAppOwnerPassword, createLoginAttemptLimiter } from './lib/app-owner-auth.js';
+import { isValidAppOwnerPasswordHash, verifyAppOwnerPassword, createLoginAttemptLimiter, createRequireOwnerAuth } from './lib/app-owner-auth.js';
 import express from 'express';
 import session from 'express-session';
 import connectPgSimple from 'connect-pg-simple';
@@ -95,10 +95,7 @@ function requireSameOrigin(req, res, next) {
 const ownerPasswordHash = process.env.APP_OWNER_PASSWORD_HASH || '';
 const loginLimiter = createLoginAttemptLimiter();
 
-function requireOwnerAuth(req, res, next) {
-  if (!ownerPasswordHash || req.session.ownerAuthenticated === true) return next();
-  return res.status(401).json({ ok: false, code: 'OWNER_AUTH_REQUIRED', error: 'DM Pilot owner login required.' });
-}
+const requireOwnerAuth = createRequireOwnerAuth({ enabled: Boolean(ownerPasswordHash) });
 
 function saveSession(req) {
   return new Promise((resolve, reject) => {
