@@ -22,5 +22,7 @@ test('dashboard contains owner login and logout controls without changing previe
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   assert.match(html, /id="owner-login-form"/);
   assert.match(html, /id="owner-logout"/);
+  assert.match(html, /<main class="shell hidden">/);
+  assert.match(html, /<nav class="bottom hidden"/);
   assert.match(html, /Enable Automation \(Preview\)/);
 });
