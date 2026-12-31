@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAppOwnerPasswordHash, verifyAppOwnerPassword } from '../lib/app-owner-auth.js';
+import { createAppOwnerPasswordHash, verifyAppOwnerPassword, isValidAppOwnerPasswordHash, createLoginAttemptLimiter } from '../lib/app-owner-auth.js';
 
 test('creates a salted scrypt hash and verifies the owner password', async () => {
   const password = 'a-long-owner-password-2026';
@@ -31,4 +31,44 @@ test('rejects malformed hashes and attacker-controlled scrypt parameters', async
     assert.equal(await verifyAppOwnerPassword('a-long-owner-password-2026', value), false);
   }
   assert.equal(await verifyAppOwnerPassword('short', 'not-a-hash'), false);
+});
+
+test('validates only the supported owner password hash format', async () => {
+  const hash = await createAppOwnerPasswordHash('a-long-owner-password-2026');
+  assert.equal(isValidAppOwnerPasswordHash(hash), true);
+  assert.equal(isValidAppOwnerPasswordHash('plaintext'), false);
+  assert.equal(isValidAppOwnerPasswordHash(hash + '$extra'), false);
+  assert.equal(isValidAppOwnerPasswordHash(null), false);
+});
+
+test('limits repeated failed logins and resets after a successful login', () => {
+  let timestamp = 1000;
+  const limiter = createLoginAttemptLimiter({
+    windowMs: 60_000,
+    maxAttempts: 3,
+    maxEntries: 10,
+    now: () => timestamp
+  });
+
+  assert.equal(limiter.check('client-a').allowed, true);
+  limiter.recordFailure('client-a');
+  limiter.recordFailure('client-a');
+  assert.equal(limiter.check('client-a').allowed, true);
+  const locked = limiter.recordFailure('client-a');
+  assert.equal(locked.allowed, false);
+  assert.equal(locked.retryAfterSeconds, 60);
+  assert.equal(limiter.check('client-b').allowed, true);
+
+  limiter.reset('client-a');
+  assert.equal(limiter.check('client-a').allowed, true);
+  limiter.recordFailure('client-a');
+  limiter.recordFailure('client-a');
+  limiter.recordFailure('client-a');
+  timestamp += 60_001;
+  assert.equal(limiter.check('client-a').allowed, true);
+});
+
+test('rejects unsafe rate-limiter configuration', () => {
+  assert.throws(() => createLoginAttemptLimiter({ maxAttempts: 0 }), /Invalid login limiter/);
+  assert.throws(() => createLoginAttemptLimiter({ maxEntries: 0 }), /Invalid login limiter/);
 });
