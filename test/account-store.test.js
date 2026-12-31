@@ -63,3 +63,15 @@ test('claimed inbox items with undecryptable credentials are failed instead of r
   assert.match(implementation, /status = 'failed'[\s\S]*Stored Meta credentials could not be decrypted/);
   assert.match(implementation, /return null;/);
 });
+
+
+test('inactive Instagram accounts clear their processing lease when inbox items fail', async () => {
+  const source = await readFile(new URL('../lib/account-store.js', import.meta.url), 'utf8');
+  const start = source.indexOf('export async function claimNextWebhookMessage');
+  const end = source.indexOf('\nexport async function completeWebhookMessage', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const implementation = source.slice(start, end);
+  assert.match(implementation, /SET status = 'failed', claimed_at = NULL,[\s\S]*Instagram account is no longer active/);
+  assert.match(implementation, /WHERE id = \$1 AND status = 'processing'/);
+});
