@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS webhook_inbox (
     CHECK (status IN ('pending', 'processing', 'processed', 'failed')),
   attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  claimed_at TIMESTAMPTZ,
   processed_at TIMESTAMPTZ,
   last_error TEXT
 );
