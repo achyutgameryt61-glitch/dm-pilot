@@ -22,7 +22,7 @@ try {
   )`);
 
   const files = (await readdir(migrationsDir))
-    .filter((name) => /^\\d+_[a-z0-9_-]+\\.sql$/i.test(name))
+    .filter((name) => /^\d+_[a-z0-9_-]+\.sql$/i.test(name))
     .sort();
 
   for (const filename of files) {
