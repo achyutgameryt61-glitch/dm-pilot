@@ -15,11 +15,11 @@ test('requires incoming text and AI key', async () => {
   await assert.rejects(generateInstagramReply({ incomingText: 'Hi', apiKey: '' }), /AI_API_KEY/);
 });
 
-test('calls OpenAI-compatible API and returns plain text', async () => {
+test('calls OpenAI-compatible API, applies a timeout, and returns plain text', async () => {
   let request;
   const reply = await generateInstagramReply({
     incomingText: 'Hi', replyInstructions: 'Keep short.', apiKey: 'test',
-    baseUrl: 'https://ai.example/v1', model: 'test-model',
+    baseUrl: 'https://ai.example/v1', model: 'test-model', timeoutMs: 12000,
     fetchImpl: async (url, options) => {
       request = { url: String(url), options, body: JSON.parse(options.body) };
       return { ok: true, json: async () => ({ choices: [{ message: { content: 'Hello!' } }] }) };
@@ -28,6 +28,8 @@ test('calls OpenAI-compatible API and returns plain text', async () => {
   assert.equal(request.url, 'https://ai.example/v1/chat/completions');
   assert.equal(request.options.headers.authorization, 'Bearer test');
   assert.equal(request.body.model, 'test-model');
+  assert.ok(request.options.signal instanceof AbortSignal);
+  assert.equal(request.options.signal.aborted, false);
   assert.equal(reply, 'Hello!');
 });
 
