@@ -61,6 +61,11 @@ Do not commit real secrets or share them in chat, screenshots, or source files.
 - Meta app review / business verification and Advanced Access may be required for accounts outside app-role testers.
 - Hosting/database providers may have free-tier limits, sleep behavior, or expiration policies; verify retention before using real customer data.
 
+## Hosting health checks
+- `GET /health/live` returns HTTP 200 while the Node.js process is running.
+- `GET /health/ready` returns HTTP 200 only when PostgreSQL accepts a lightweight query; otherwise it returns HTTP 503 without exposing connection details.
+- Run `npm run db:migrate` as a release step before starting the web process and the separate worker.
+
 ## Tests
 Run `npm test`. GitHub Actions also runs the Node test suite for pull requests to `main`.
 
