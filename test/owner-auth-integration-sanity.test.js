@@ -36,6 +36,7 @@ test('owner middleware is mounted before protected API and Meta OAuth routes', a
   assert.ok(ownerLogin >= 0 && ownerLogin < apiGuard, 'owner login must remain reachable before API protection');
   assert.ok(apiGuard >= 0 && apiGuard < apiStatus, 'all application APIs must be protected');
   assert.ok(authGuard >= 0 && authGuard < metaStart, 'Meta OAuth must require owner authentication');
+  assert.ok(server.includes("app.get('/auth/meta', requireSameOrigin, async"), 'Meta OAuth initiation must reject cross-origin requests');
   assert.ok(server.includes("app.get('/webhook'"), 'Meta webhook verification must remain public');
   assert.ok(server.includes("app.post('/webhook'"), 'Meta webhook delivery must remain public');
 });
