@@ -223,30 +223,48 @@ app.post('/api/customer/claim-legacy', requireSameOrigin, async (req, res) => {
   try { attempt = await consumeCustomerAuthRateLimit({ scope: 'register', clientKey: req.ip || 'unknown', maxAttempts: 5 }); }
   catch (error) { console.error('Legacy workspace claim rate limiter unavailable:', error.message); return res.status(503).json({ ok: false, error: 'Workspace linking is temporarily unavailable.' }); }
   if (!attempt.allowed) { res.set('Retry-After', String(attempt.retryAfterSeconds)); return res.status(429).json({ ok: false, error: 'Too many attempts. Please wait before trying again.' }); }
+
+  const normalizedEmail = normalizeCustomerEmail(req.body?.email);
+  if (!normalizedEmail) return res.status(400).json({ ok: false, error: 'Enter a valid email address.' });
+  if (!validateCustomerPassword(req.body?.password)) {
+    return res.status(400).json({ ok: false, error: 'Password must be at least 12 characters.' });
+  }
+
+  let legacy;
   try {
-    const legacy = await getPool().query(
+    legacy = await getPool().query(
       "SELECT id FROM tenants WHERE name = 'Legacy owner workspace' AND status = 'active' ORDER BY id LIMIT 1"
     );
-    if (!legacy.rowCount) return res.status(404).json({ ok: false, error: 'The existing private workspace was not found.' });
-    const created = await registerCustomer({
-      email: req.body?.email,
-      password: req.body?.password,
-      claimLegacyTenantId: String(legacy.rows[0].id)
-    });
-    if (created.created) {
-      // Keep the response generic and independent of provider latency.
-      void sendCustomerVerificationEmail({ email: String(req.body.email).trim(), token: created.verificationToken })
-        .catch(async (mailError) => {
-          await deletePendingCustomerRegistration(created.userId, created.verificationToken).catch(() => {});
-          console.error('Legacy workspace claim email could not be delivered:', mailError.message);
-        });
-    }
-    return res.status(202).json({ ok: true, message: 'If this email can be linked, a verification link will be sent. Verify it, then sign in with your personal customer login.' });
   } catch (error) {
-    if (error instanceof TypeError) return res.status(400).json({ ok: false, error: error.message });
-    console.error('Legacy workspace claim failed:', error.message);
+    console.error('Legacy workspace lookup failed:', error.message);
     return res.status(503).json({ ok: false, error: 'Could not link the private workspace right now.' });
   }
+  if (!legacy.rowCount) return res.status(404).json({ ok: false, error: 'The existing private workspace was not found.' });
+
+  // The owner session is required, but keep the email-existence lookup and
+  // registration writes asynchronous so the response does not reveal whether
+  // this address already belongs to another customer.
+  void registerCustomer({
+    email: normalizedEmail,
+    password: req.body.password,
+    claimLegacyTenantId: String(legacy.rows[0].id)
+  }).then((created) => {
+    if (!created.created) return null;
+    return sendCustomerVerificationEmail({
+      email: normalizedEmail,
+      token: created.verificationToken
+    }).catch(async (mailError) => {
+      await deletePendingCustomerRegistration(created.userId, created.verificationToken).catch(() => {});
+      console.error('Legacy workspace claim email could not be delivered:', mailError.message);
+    });
+  }).catch((error) => {
+    console.error('Legacy workspace claim could not be completed:', error.message);
+  });
+
+  return res.status(202).json({
+    ok: true,
+    message: 'If this email can be linked, a verification link will be sent. Verify it, then sign in with your personal customer login.'
+  });
 });
 
 app.post('/api/customer/verify-email', requireSameOrigin, async (req, res) => {
