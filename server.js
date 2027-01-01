@@ -191,7 +191,7 @@ app.post('/api/customer/register', requireSameOrigin, async (req, res) => {
       // Delivery failures still remove the unusable pending registration.
       void sendCustomerVerificationEmail({ email: String(req.body.email).trim(), token: created.verificationToken })
         .catch(async (mailError) => {
-          await deletePendingCustomerRegistration(created.userId).catch(() => {});
+          await deletePendingCustomerRegistration(created.userId, created.verificationToken).catch(() => {});
           console.error('Customer verification email could not be delivered:', mailError.message);
         });
     }
@@ -226,7 +226,7 @@ app.post('/api/customer/claim-legacy', requireSameOrigin, async (req, res) => {
       // Keep the response generic and independent of provider latency.
       void sendCustomerVerificationEmail({ email: String(req.body.email).trim(), token: created.verificationToken })
         .catch(async (mailError) => {
-          await deletePendingCustomerRegistration(created.userId).catch(() => {});
+          await deletePendingCustomerRegistration(created.userId, created.verificationToken).catch(() => {});
           console.error('Legacy workspace claim email could not be delivered:', mailError.message);
         });
     }
