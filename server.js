@@ -17,7 +17,10 @@ import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAc
 import { generateInstagramReply } from './lib/ai-reply.js';
 import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from './lib/instagram-send.js';
 import { subscribeInstagramAccountToMessages } from './lib/meta-webhooks.js';
-import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, getAccountSettings, getAccountAnalytics, getAccountInboxMessages, deactivateInstagramAccount, enqueueIncomingInstagramMessage, reserveOneOffTestReply, failWebhookMessageSend, completeWebhookMessage, getWorkerHeartbeat, getAccountAutomationProof, listActiveInstagramAccounts } from './lib/account-store.js';
+import { getPool, enqueueIncomingInstagramMessage, failWebhookMessageSend, completeWebhookMessage, getWorkerHeartbeat } from './lib/account-store.js';
+import { registerCustomer, verifyCustomerEmail, authenticateCustomer, getCustomerSessionIdentity, requestCustomerPasswordReset, resetCustomerPassword } from './lib/customer-accounts.js';
+import { sendCustomerVerificationEmail, sendCustomerPasswordResetEmail } from './lib/customer-email.js';
+import { listTenantInstagramAccounts, getTenantInstagramAccount, saveTenantInstagramAccount, deactivateTenantInstagramAccount, getTenantAccountSettings, saveTenantAccountSettings, getTenantAccountAnalytics, getTenantInboxMessages, reserveTenantTestReply, getTenantAccountAutomationProof } from './lib/tenant-account-store.js';
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -119,6 +122,32 @@ function limitAiActions(req, res, next) {
 
 const requireOwnerAuth = createRequireOwnerAuth({ enabled: Boolean(ownerPasswordHash) || isProduction });
 
+async function requireWorkspaceAuth(req, res, next) {
+  res.set('Cache-Control', 'no-store');
+  try {
+    if (req.session.customerUserId) {
+      const identity = await getCustomerSessionIdentity(req.session.customerUserId);
+      if (!identity || String(req.session.tenantId) !== identity.tenantId) {
+        req.session.destroy(() => {});
+        res.clearCookie('dm_pilot.sid');
+        return res.status(401).json({ ok: false, code: 'CUSTOMER_LOGIN_REQUIRED', error: 'Please sign in again.' });
+      }
+      req.auth = identity;
+      return next();
+    }
+    if (req.session.ownerAuthenticated === true) {
+      const legacy = await getPool().query("SELECT id FROM tenants WHERE name = 'Legacy owner workspace' ORDER BY id LIMIT 1");
+      if (!legacy.rowCount) return res.status(403).json({ ok: false, error: 'Private workspace is unavailable.' });
+      req.auth = { userId: null, tenantId: String(legacy.rows[0].id), legacyOwner: true };
+      return next();
+    }
+    return res.status(401).json({ ok: false, code: 'CUSTOMER_LOGIN_REQUIRED', error: 'DM Pilot login required.' });
+  } catch (error) {
+    console.error('Workspace authorization failed:', error.message);
+    return res.status(503).json({ ok: false, error: 'Could not verify your private workspace.' });
+  }
+}
+
 function saveSession(req) {
   return new Promise((resolve, reject) => {
     req.session.save((error) => error ? reject(error) : resolve());
@@ -141,6 +170,75 @@ app.get('/health/ready', async (req, res) => {
     status: readiness.ready ? 'ready' : 'not_ready',
     checks: { database: readiness.ready ? 'available' : readiness.reason }
   });
+});
+
+app.get('/api/customer/status', requireSameOrigin, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!req.session.customerUserId) return res.json({ authenticated: false });
+  const identity = await getCustomerSessionIdentity(req.session.customerUserId).catch(() => null);
+  if (!identity || identity.tenantId !== String(req.session.tenantId)) return res.json({ authenticated: false });
+  return res.json({ authenticated: true, email: identity.email });
+});
+app.post('/api/customer/register', requireSameOrigin, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const attempt = loginLimiter.consumeAttempt(req.ip || 'unknown');
+  if (!attempt.allowed) { res.set('Retry-After', String(attempt.retryAfterSeconds)); return res.status(429).json({ ok: false, error: 'Too many attempts. Please wait before trying again.' }); }
+  try {
+    const created = await registerCustomer({ email: req.body?.email, password: req.body?.password, workspaceName: req.body?.workspaceName });
+    if (created.created) {
+      try { await sendCustomerVerificationEmail({ email: String(req.body.email).trim(), token: created.verificationToken }); }
+      catch (mailError) { console.error('Customer verification email could not be delivered:', mailError.message); return res.status(503).json({ ok: false, error: 'Email verification could not be sent. Please try again later.' }); }
+    }
+    return res.status(202).json({ ok: true, message: 'If this email can be registered, a verification link will be sent.' });
+  } catch (error) {
+    if (error instanceof TypeError) return res.status(400).json({ ok: false, error: error.message });
+    console.error('Customer registration failed:', error.message);
+    return res.status(503).json({ ok: false, error: 'Could not create your DM Pilot account.' });
+  }
+});
+app.post('/api/customer/verify-email', requireSameOrigin, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const verified = await verifyCustomerEmail(req.body?.token);
+    return verified ? res.json({ ok: true, message: 'Email verified. You can now sign in.' }) : res.status(400).json({ ok: false, error: 'This verification link is invalid, expired, or already used.' });
+  } catch (error) { console.error('Customer email verification failed:', error.message); return res.status(503).json({ ok: false, error: 'Could not verify this email right now.' }); }
+});
+app.post('/api/customer/login', requireSameOrigin, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const attempt = loginLimiter.consumeAttempt(req.ip || 'unknown');
+  if (!attempt.allowed) { res.set('Retry-After', String(attempt.retryAfterSeconds)); return res.status(429).json({ ok: false, error: 'Too many login attempts. Please wait before trying again.' }); }
+  try {
+    const identity = await authenticateCustomer({ email: req.body?.email, password: req.body?.password });
+    if (!identity) return res.status(401).json({ ok: false, error: 'Email or password is incorrect, or email verification is still required.' });
+    await new Promise((resolve, reject) => req.session.regenerate((error) => error ? reject(error) : resolve()));
+    req.session.customerUserId = identity.userId; req.session.tenantId = identity.tenantId; req.session.customerEmail = identity.email;
+    req.session.igAccountId = null; req.session.igUsername = null; req.session.igAccounts = [];
+    await saveSession(req); loginLimiter.reset(req.ip || 'unknown');
+    return res.json({ ok: true, authenticated: true, email: identity.email });
+  } catch (error) { console.error('Customer login failed:', error.message); return res.status(503).json({ ok: false, error: 'Login is temporarily unavailable.' }); }
+});
+app.post('/api/customer/logout', requireSameOrigin, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  req.session.destroy((error) => { if (error) return res.status(500).json({ ok: false, error: 'Could not end your session.' }); res.clearCookie('dm_pilot.sid'); return res.json({ ok: true }); });
+});
+app.post('/api/customer/password-reset/request', requireSameOrigin, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const reset = await requestCustomerPasswordReset(req.body?.email);
+    if (reset) { try { await sendCustomerPasswordResetEmail(reset); } catch (mailError) { console.error('Customer password reset email could not be delivered:', mailError.message); } }
+  } catch (error) { console.error('Password reset request failed:', error.message); }
+  return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
+});
+app.post('/api/customer/password-reset/complete', requireSameOrigin, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const reset = await resetCustomerPassword(req.body?.token, req.body?.password);
+    return reset ? res.json({ ok: true, message: 'Password updated. Sign in with your new password.' }) : res.status(400).json({ ok: false, error: 'This reset link is invalid, expired, or already used.' });
+  } catch (error) {
+    if (error instanceof TypeError) return res.status(400).json({ ok: false, error: error.message });
+    console.error('Password reset failed:', error.message);
+    return res.status(503).json({ ok: false, error: 'Could not reset the password right now.' });
+  }
 });
 
 app.get('/api/owner/status', requireSameOrigin, (req, res) => {
@@ -294,7 +392,7 @@ app.get('/auth/meta/callback', async (req, res) => {
 
 app.get('/api/accounts/available', requireSameOrigin, async (req, res) => {
   try {
-    const accounts = await listActiveInstagramAccounts();
+    const accounts = await listTenantInstagramAccounts(req.auth.tenantId);
     return res.json({ ok: true, accounts });
   } catch (error) {
     console.error('Listing connected Instagram accounts failed:', error.message);
@@ -308,7 +406,7 @@ app.post('/api/accounts/select', requireSameOrigin, async (req, res) => {
     // The native owner app has its own owner-authenticated session and does
     // not inherit the browser's OAuth session. Verify the account is still an
     // active installation asset in the single-owner database before selecting.
-    const stored = await getInstagramAccount(accountId);
+    const stored = await getTenantInstagramAccount(accountId, req.auth.tenantId);
     if (!stored) return res.status(404).json({ ok: false, error: 'This Instagram account is no longer connected or available to this installation.' });
     req.session.igAccountId = accountId;
     req.session.igUsername = stored.username;
@@ -322,7 +420,7 @@ app.post('/api/accounts/select', requireSameOrigin, async (req, res) => {
 
 app.post('/api/disconnect', requireSameOrigin, async (req, res) => {
   try {
-    if (req.session.igAccountId) await deactivateInstagramAccount(req.session.igAccountId);
+    if (req.session.igAccountId) await deactivateTenantInstagramAccount(req.session.igAccountId, req.auth.tenantId);
     // Disconnect only the Instagram connection. Keep the DM Pilot owner session
     // alive so removing an account does not unexpectedly sign out the installer.
     req.session.igAccountId = null;
@@ -342,14 +440,14 @@ app.get('/api/inbox', requireSameOrigin, async (req, res) => {
     return res.status(401).json({ ok: false, error: 'Connect and select an Instagram account first.' });
   }
   try {
-    const account = await getInstagramAccount(req.session.igAccountId);
+    const account = await getTenantInstagramAccount(req.session.igAccountId, req.auth.tenantId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
     const before = req.query.before || null;
     if (!isValidInboxCursor(before)) {
       return res.status(400).json({ ok: false, error: 'Invalid inbox cursor.' });
     }
     const limit = Math.max(1, Math.min(100, Number.parseInt(req.query.limit, 10) || 50));
-    const rows = await getAccountInboxMessages(account.id, limit + 1, before);
+    const rows = await getTenantInboxMessages(account.id, req.auth.tenantId, limit + 1, before);
     const page = buildInboxPage(rows, limit);
     return res.json({ ok: true, ...page });
   } catch (error) {
@@ -365,7 +463,7 @@ app.get('/api/analytics', requireSameOrigin, async (req, res) => {
   try {
     const account = await getInstagramAccount(req.session.igAccountId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
-    const analytics = await getAccountAnalytics(account.id);
+    const analytics = await getTenantAccountAnalytics(account.id, req.auth.tenantId);
     return res.json({ ok: true, analytics });
   } catch (error) {
     console.error('Loading analytics failed:', error.message);
@@ -403,7 +501,7 @@ app.post('/api/inbox/:id/test-reply', requireSameOrigin, limitAiActions, async (
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
     if (!account.accessToken) return res.status(409).json({ ok: false, error: 'Reconnect Instagram before testing message sending.' });
     stage = 'reserve_message';
-    reserved = await reserveOneOffTestReply(req.params.id, account.id);
+    reserved = await reserveTenantTestReply(req.params.id, account.id, req.auth.tenantId);
     if (!reserved) return res.status(409).json({ ok: false, error: 'This message is already replied to, outside the reply window, or not eligible for a one-time test.' });
     if (!isWithinInstagramReplyWindow(reserved.timestamp)) {
       const error = new Error('The Instagram reply window has expired.');
@@ -411,7 +509,7 @@ app.post('/api/inbox/:id/test-reply', requireSameOrigin, limitAiActions, async (
       return res.status(409).json({ ok: false, error: error.message });
     }
     stage = 'load_reply_settings';
-    const settings = await getAccountSettings(account.id);
+    const settings = await getTenantAccountSettings(account.id, req.auth.tenantId);
     stage = 'ai_generate_reply';
     const reply = await generateInstagramReply({
       incomingText: reserved.messageText,
@@ -452,7 +550,7 @@ app.get('/api/automation/status', requireSameOrigin, async (req, res) => {
     const account = await getInstagramAccount(req.session.igAccountId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
     const settings = await getAccountSettings(account.id);
-    const [worker, proof] = await Promise.all([getWorkerHeartbeat(45), getAccountAutomationProof(account.id)]);
+    const [worker, proof] = await Promise.all([getWorkerHeartbeat(45), getTenantAccountAutomationProof(account.id, req.auth.tenantId)]);
     return res.json({ ok: true, readiness: buildAutomationReadiness({ account, settings, worker, proof }) });
   } catch (error) {
     console.error('Loading automation readiness failed:', error.message);
@@ -472,7 +570,7 @@ app.post('/api/automation/enable', requireSameOrigin, async (req, res) => {
     if (!readiness.canEnable) {
       return res.status(409).json({ ok: false, error: 'Automation is still locked. Complete every readiness check first.', readiness });
     }
-    await saveAccountSettings(account.id, { replyInstructions: settings.replyInstructions, automationEnabled: true });
+    await saveTenantAccountSettings(account.id, req.auth.tenantId, { replyInstructions: settings.replyInstructions, automationEnabled: true });
     return res.json({ ok: true, automationEnabled: true });
   } catch (error) {
     console.error('Enabling automation failed:', error.message);
@@ -486,7 +584,7 @@ app.post('/api/automation/disable', requireSameOrigin, async (req, res) => {
     const account = await getInstagramAccount(req.session.igAccountId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
     const settings = await getAccountSettings(account.id);
-    await saveAccountSettings(account.id, { replyInstructions: settings.replyInstructions, automationEnabled: false });
+    await saveTenantAccountSettings(account.id, req.auth.tenantId, { replyInstructions: settings.replyInstructions, automationEnabled: false });
     return res.json({ ok: true, automationEnabled: false });
   } catch (error) {
     console.error('Disabling automation failed:', error.message);
@@ -520,7 +618,7 @@ app.post('/api/instructions', requireSameOrigin, async (req, res) => {
     const account = await getInstagramAccount(req.session.igAccountId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
     const value = String(req.body.instructions || '').slice(0, 6000);
-    await saveAccountSettings(account.id, { replyInstructions: value, automationEnabled: false });
+    await saveTenantAccountSettings(account.id, req.auth.tenantId, { replyInstructions: value, automationEnabled: false });
     res.json({ ok: true, automationEnabled: false });
   } catch (error) {
     console.error('Saving instructions failed:', error.message);
