@@ -39,10 +39,11 @@ test('rejects invalid recovery sweep timing values', () => {
 
 test('backs off more gently for AI rate limits and respects Retry-After', () => {
   assert.equal(getRetryDelaySeconds({ attempt: 1, providerStatus: 429, nowMs: 1_000 }), 60);
+  assert.equal(getRetryDelaySeconds({ attempt: 3, providerStatus: 429, nowMs: 1_000 }), 240);
   assert.equal(getRetryDelaySeconds({ attempt: 3, providerStatus: 500, nowMs: 1_000 }), 20);
   assert.equal(getRetryDelaySeconds({ attempt: 2, providerStatus: 429, retryAfter: '120', nowMs: 1_000 }), 120);
   assert.equal(getRetryDelaySeconds({ attempt: 1, retryAfter: new Date(91_000).toUTCString(), nowMs: 1_000 }), 90);
-  assert.equal(getRetryDelaySeconds({ attempt: 1, retryAfter: '99999', nowMs: 1_000 }), 3600);
+  assert.equal(getRetryDelaySeconds({ attempt: 1, retryAfter: '99999', nowMs: 1_000 }), 86400);
 });
 
 test('rejects invalid retry timing inputs', () => {
