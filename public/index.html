@@ -85,7 +85,21 @@ async function loadInbox(append=false){
    meta.append(sender,status);
    const body=document.createElement('div');body.className='message-text';body.textContent=message.text;
    const time=document.createElement('div');time.className='message-meta';time.style.marginTop='9px';time.textContent=new Date(message.receivedAt).toLocaleString();
-   item.append(meta,body,time);list.append(item);
+   item.append(meta,body,time);
+   if(!message.responseSent&&message.status==='processed'){
+    const testReply=document.createElement('button');testReply.type='button';testReply.className='secondary';testReply.style.marginTop='12px';testReply.textContent='Send one AI test reply';
+    testReply.addEventListener('click',async()=>{
+     if(!window.confirm('This sends one real AI-generated Instagram reply to the sender of this DM. Continue?'))return;
+     testReply.disabled=true;testReply.textContent='Sending one reply…';$('inbox-note').textContent='';
+     try{
+      const response=await fetch('/api/inbox/'+encodeURIComponent(message.id)+'/test-reply',{method:'POST',headers:{Accept:'application/json'}});
+      const result=await response.json();if(!response.ok)throw new Error(result.error||'One-time reply failed.');
+      toast('One AI reply sent successfully');$('inbox-note').textContent='Confirmed reply: '+result.reply;await loadInbox(false);await loadHomeAnalytics();
+     }catch(error){$('inbox-note').textContent=error.message;testReply.disabled=false;testReply.textContent='Send one AI test reply';}
+    });
+    item.append(testReply);
+   }
+   list.append(item);
   }
   inboxCursor=data.nextCursor||null;more.hidden=!data.hasMore;more.disabled=false;more.textContent='Load older messages';
   if(append&&!data.messages.length)$('inbox-note').textContent='You have reached the beginning of this inbox.';
