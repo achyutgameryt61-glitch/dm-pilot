@@ -1,4 +1,27 @@
 const $=id=>document.getElementById(id);let toastTimer;
+const eyeIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+const eyeOffIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a13.5 13.5 0 0 1-3 3.8"/><path d="M6.2 6.2C3.5 8.1 2 12 2 12s3.6 7 10 7a10 10 0 0 0 4.3-.9"/></svg>';
+function setPasswordVisibility(inputId,buttonId,visible){
+ const input=$(inputId),button=$(buttonId);
+ if(!input||!button)return;
+ input.type=visible?'text':'password';
+ button.setAttribute('aria-label',visible?'Hide password':'Show password');
+ button.setAttribute('title',visible?'Hide password':'Show password');
+ button.setAttribute('aria-pressed',String(visible));
+ button.innerHTML=visible?eyeOffIcon:eyeIcon;
+}
+function clearLoginPasswords(){
+ $('customer-password').value='';
+ $('owner-password').value='';
+ setPasswordVisibility('customer-password','customer-password-toggle',false);
+ setPasswordVisibility('owner-password','owner-password-toggle',false);
+}
+$('customer-password-toggle').addEventListener('click',()=>{
+ setPasswordVisibility('customer-password','customer-password-toggle',$('customer-password').type==='password');
+});
+$('owner-password-toggle').addEventListener('click',()=>{
+ setPasswordVisibility('owner-password','owner-password-toggle',$('owner-password').type==='password');
+});
 function toast(message){const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2600)}
 async function loadHomeAnalytics(){try{const response=await fetch('/api/analytics',{headers:{Accept:'application/json'}});if(!response.ok)throw new Error();const data=await response.json();const a=data.analytics;$('home-total').textContent=Number(a.totalMessages).toLocaleString();$('home-replied').textContent=Number(a.totalReplies).toLocaleString();$('home-attention').textContent=Number(a.needsAttention).toLocaleString();$('home-new').textContent=Number(a.newMessages24h).toLocaleString();$('home-new-replied').textContent=Number(a.replies24h).toLocaleString();$('home-new-attention').textContent=Number(a.needsAttention24h).toLocaleString();}catch{for(const id of ['home-total','home-replied','home-attention','home-new','home-new-replied','home-new-attention'])$(id).textContent='—';}}
 async function refreshStatus(){try{const response=await fetch('/api/status',{headers:{Accept:'application/json'}});if(!response.ok)throw new Error();const data=await response.json();if(data.connected){$('connection-state').textContent=data.username?'@'+data.username:'Connected to Meta';$('account-copy').textContent='Your Instagram account is connected. Automation remains paused until it is safely enabled.';$('connect').textContent='Reconnect with Meta';await loadHomeAnalytics();}else{$('connection-state').textContent='Not connected to Meta';$('account-copy').textContent='Connect your Instagram account to start setting up DM automation.';$('connect').textContent='Connect with Meta';for(const id of ['home-total','home-replied','home-attention','home-new','home-new-replied','home-new-attention'])$(id).textContent='—';}}catch{$('connection-state').textContent='Connection status unavailable';}}
@@ -97,6 +120,7 @@ window.addEventListener('storage',event=>{
 });
 let authMode='login';
 function setAuthMode(mode){
+ clearLoginPasswords();
  authMode=mode;
  const owner=mode==='owner',register=mode==='register';
  $('customer-fields').classList.toggle('hidden',owner);
@@ -126,17 +150,17 @@ $('customer-login-form').addEventListener('submit',async event=>{
   if(authMode==='owner'){
    const response=await fetch('/api/owner/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},credentials:'same-origin',body:JSON.stringify({password:$('owner-password').value})});
    const data=await response.json();if(!response.ok)throw new Error(data.error||'Owner login failed.');
-   $('owner-password').value='';broadcastAuthChange();window.location.reload();return;
+   clearLoginPasswords();broadcastAuthChange();window.location.reload();return;
   }
   if(authMode==='register'){
    const response=await fetch('/api/customer/register',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email,password,workspaceName:$('customer-workspace').value})});
    const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not create account.');
    error.textContent=data.message||'Check your email for a verification link.';
-   $('customer-password').value='';return;
+   clearLoginPasswords();return;
   }
   const response=await fetch('/api/customer/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email,password})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Sign in failed.');
-  $('customer-password').value='';broadcastAuthChange();window.location.reload();
+  clearLoginPasswords();broadcastAuthChange();window.location.reload();
  }catch(err){error.textContent=err.message==='Failed to fetch'?'Could not reach DM Pilot. Check your connection.':err.message;}
  finally{button.disabled=false;button.textContent=authMode==='owner'?'Unlock dashboard':authMode==='register'?'Create account':'Sign in';}
 });
