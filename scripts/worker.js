@@ -56,7 +56,7 @@ async function processOne() {
   let reply;
   try {
     await waitForAiRequestSlot();
-    reply = await generateInstagramReply({ incomingText: item.messageText, replyInstructions: item.account.replyInstructions });
+    reply = await generateInstagramReply({ incomingText: item.batchMessageText || item.messageText, replyInstructions: item.account.replyInstructions });
   } catch (error) {
     const result = await retryWebhookMessage(item.id, item.attempts, error, maxAttempts);
     console.error('DM AI generation failed:', JSON.stringify({ status: result?.status || 'unknown', providerStatus: error?.providerStatus || null, providerCode: error?.providerCode || null, providerMessage: error?.providerMessage || null, retryAfter: error?.retryAfter || null, providerFinishReason: error?.providerFinishReason || null, message: String(error?.message || 'Unknown AI error').slice(0, 300) }));
