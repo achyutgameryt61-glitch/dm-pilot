@@ -19,7 +19,7 @@ data class DashboardStatus(val connected:Boolean, val username:String?, val acco
 data class InboxMessage(val sender:String, val text:String, val time:String)
 data class AnalyticsSummary(val received:Int, val replied:Int)
 data class ReadinessCheck(val label:String, val ready:Boolean)
-data class AutomationSummary(val enabled:Boolean, val summary:String, val checks:List<ReadinessCheck>)
+data class AutomationSummary(val enabled:Boolean, val canEnable:Boolean, val summary:String, val checks:List<ReadinessCheck>)
 
 class DmPilotApi {
     private val base = "https://dm-pilot-wlb4.onrender.com"
@@ -74,10 +74,12 @@ class DmPilotApi {
     }
     suspend fun instructions() = withContext(Dispatchers.IO) { request("/api/instructions").optString("instructions", "") }
     suspend fun saveInstructions(value:String) = withContext(Dispatchers.IO) { request("/api/instructions", "POST", JSONObject().put("instructions", value)) }
+    suspend fun enableAutomation() = withContext(Dispatchers.IO) { request("/api/automation/enable", "POST", JSONObject()) }
+    suspend fun disableAutomation() = withContext(Dispatchers.IO) { request("/api/automation/disable", "POST", JSONObject()) }
     suspend fun automation() = withContext(Dispatchers.IO) {
         val r=request("/api/automation/status").optJSONObject("readiness") ?: JSONObject()
         val raw=r.optJSONArray("checks") ?: JSONArray()
         val checks=(0 until raw.length()).map { i -> raw.getJSONObject(i).let { ReadinessCheck(it.optString("label"),it.optBoolean("ready")) } }
-        AutomationSummary(r.optBoolean("automationEnabled"),r.optString("summary"),checks)
+        AutomationSummary(r.optBoolean("automationEnabled"),r.optBoolean("canEnable"),r.optString("summary"),checks)
     }
 }
