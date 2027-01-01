@@ -133,7 +133,7 @@ async function requireWorkspaceAuth(req, res, next) {
       req.auth = identity;
       return next();
     }
-    if (req.session.ownerAuthenticated === true) {
+    if (ownerPasswordHash && req.session.ownerAuthenticated === true) {
       const legacy = await getPool().query("SELECT id FROM tenants WHERE name = 'Legacy owner workspace' AND status = 'active' ORDER BY id LIMIT 1");
       if (!legacy.rowCount) return res.status(403).json({ ok: false, error: 'Private workspace is unavailable.' });
       req.auth = { userId: null, tenantId: String(legacy.rows[0].id), legacyOwner: true };
@@ -216,7 +216,7 @@ app.post('/api/customer/register', requireSameOrigin, async (req, res) => {
 app.post('/api/customer/claim-legacy', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!isCustomerEmailDeliveryConfigured()) return res.status(503).json({ ok: false, error: 'Personal login setup is temporarily unavailable.' });
-  if (req.session.ownerAuthenticated !== true) {
+  if (!ownerPasswordHash || req.session.ownerAuthenticated !== true) {
     return res.status(403).json({ ok: false, error: 'Sign in with the existing installation owner login before claiming this workspace.' });
   }
   let attempt;
@@ -421,7 +421,7 @@ app.get('/api/owner/status', requireSameOrigin, (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({
     required: Boolean(ownerPasswordHash),
-    authenticated: !ownerPasswordHash || req.session.ownerAuthenticated === true
+    authenticated: Boolean(ownerPasswordHash) && req.session.ownerAuthenticated === true
   });
 });
 
