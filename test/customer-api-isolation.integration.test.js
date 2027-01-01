@@ -46,9 +46,9 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
   const suffix = randomUUID();
   const emailA = `http-a-${suffix}@example.test`;
   const emailB = `http-b-${suffix}@example.test`;
+  const newRegistrationEmail = `http-register-${suffix}@example.test`;
   let userA;
   let userB;
-  let httpRegistrationUser;
   let pendingResendUser;
   let cookieA;
   let cookieB;
@@ -202,7 +202,6 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
 
     // Registering an existing and a new email must return the same response.
     // Only the new address should result in a verification email.
-    const newRegistrationEmail = `http-register-${suffix}@example.test`;
     const existingRegistration = await request('/api/customer/register', {
       method: 'POST',
       body: { email: emailA, password: 'existing-registration-password-123' }
@@ -225,10 +224,6 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
       [newRegistrationEmail]
     );
     assert.equal(createdRegistration.rowCount, 1);
-    httpRegistrationUser = {
-      userId: String(createdRegistration.rows[0].id),
-      tenantId: String(createdRegistration.rows[0].tenant_id)
-    };
 
     // A pending customer can request a fresh link, while an unknown email
     // receives the same public response and does not trigger an email.
@@ -274,13 +269,24 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     if (cookieA) await request('/api/customer/logout', { method: 'POST', cookie: cookieA }).catch(() => {});
     if (cookieB) await request('/api/customer/logout', { method: 'POST', cookie: cookieB }).catch(() => {});
     await new Promise((resolve) => server.close(resolve));
+    const httpRegistrationCleanup = await pool.query(
+      `SELECT u.id, m.tenant_id
+         FROM customer_users u
+         JOIN tenant_memberships m ON m.user_id = u.id
+        WHERE u.email_normalized = $1`,
+      [newRegistrationEmail]
+    );
+    if (httpRegistrationCleanup.rowCount) {
+      const registrationUserId = httpRegistrationCleanup.rows[0].id;
+      const registrationTenantId = httpRegistrationCleanup.rows[0].tenant_id;
+      await pool.query('DELETE FROM customer_users WHERE id = $1', [registrationUserId]);
+      await pool.query('DELETE FROM tenants WHERE id = $1', [registrationTenantId]);
+    }
     if (userA?.userId) await pool.query('DELETE FROM customer_users WHERE id = $1', [userA.userId]);
     if (userB?.userId) await pool.query('DELETE FROM customer_users WHERE id = $1', [userB.userId]);
-    if (httpRegistrationUser?.userId) await pool.query('DELETE FROM customer_users WHERE id = $1', [httpRegistrationUser.userId]);
     if (pendingResendUser?.userId) await pool.query('DELETE FROM customer_users WHERE id = $1', [pendingResendUser.userId]);
     if (userA?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [userA.tenantId]);
     if (userB?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [userB.tenantId]);
-    if (httpRegistrationUser?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [httpRegistrationUser.tenantId]);
     if (pendingResendUser?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [pendingResendUser.tenantId]);
     globalThis.fetch = originalFetch;
     if (previousEmailEnv.appOrigin === undefined) delete process.env.APP_ORIGIN; else process.env.APP_ORIGIN = previousEmailEnv.appOrigin;
