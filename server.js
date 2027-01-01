@@ -19,7 +19,7 @@ import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from './lib/in
 import { subscribeInstagramAccountToMessages } from './lib/meta-webhooks.js';
 import { getPool, enqueueIncomingInstagramMessage, failWebhookMessageSend, completeWebhookMessage, getWorkerHeartbeat } from './lib/account-store.js';
 import { registerCustomer, verifyCustomerEmail, authenticateCustomer, getCustomerSessionIdentity, requestCustomerPasswordReset, resetCustomerPassword, deletePendingCustomerRegistration, requestCustomerEmailVerification, consumeCustomerAuthRateLimit } from './lib/customer-accounts.js';
-import { normalizeCustomerEmail } from './lib/customer-auth.js';
+import { normalizeCustomerEmail, validateCustomerPassword } from './lib/customer-auth.js';
 import { isCustomerEmailDeliveryConfigured, sendCustomerVerificationEmail, sendCustomerPasswordResetEmail } from './lib/customer-email.js';
 import { listTenantInstagramAccounts, getTenantInstagramAccount, saveTenantInstagramAccount, deactivateTenantInstagramAccount, getTenantAccountSettings, saveTenantAccountSettings, getTenantAccountAnalytics, getTenantInboxMessages, reserveTenantTestReply, getTenantAccountAutomationProof } from './lib/tenant-account-store.js';
 
@@ -184,23 +184,34 @@ app.post('/api/customer/register', requireSameOrigin, async (req, res) => {
   try { attempt = await consumeCustomerAuthRateLimit({ scope: 'register', clientKey: req.ip || 'unknown', maxAttempts: 5 }); }
   catch (error) { console.error('Customer registration rate limiter unavailable:', error.message); return res.status(503).json({ ok: false, error: 'Registration is temporarily unavailable.' }); }
   if (!attempt.allowed) { res.set('Retry-After', String(attempt.retryAfterSeconds)); return res.status(429).json({ ok: false, error: 'Too many attempts. Please wait before trying again.' }); }
-  try {
-    const created = await registerCustomer({ email: req.body?.email, password: req.body?.password, workspaceName: req.body?.workspaceName });
-    if (created.created) {
-      // Do not make the generic registration response wait on the mail provider.
-      // Delivery failures still remove the unusable pending registration.
-      void sendCustomerVerificationEmail({ email: String(req.body.email).trim(), token: created.verificationToken })
-        .catch(async (mailError) => {
-          await deletePendingCustomerRegistration(created.userId, created.verificationToken).catch(() => {});
-          console.error('Customer verification email could not be delivered:', mailError.message);
-        });
-    }
-    return res.status(202).json({ ok: true, message: 'If this email can be registered, a verification link will be sent.' });
-  } catch (error) {
-    if (error instanceof TypeError) return res.status(400).json({ ok: false, error: error.message });
-    console.error('Customer registration failed:', error.message);
-    return res.status(503).json({ ok: false, error: 'Could not create your DM Pilot account.' });
+
+  // Validate input synchronously, but defer the email-existence lookup and
+  // database writes until after the same generic response for every valid
+  // registration address.
+  const normalizedEmail = normalizeCustomerEmail(req.body?.email);
+  if (!normalizedEmail) return res.status(400).json({ ok: false, error: 'Enter a valid email address.' });
+  if (!validateCustomerPassword(req.body?.password)) {
+    return res.status(400).json({ ok: false, error: 'Password must be at least 12 characters.' });
   }
+
+  void registerCustomer({
+    email: normalizedEmail,
+    password: req.body.password,
+    workspaceName: req.body?.workspaceName
+  }).then((created) => {
+    if (!created.created) return null;
+    return sendCustomerVerificationEmail({
+      email: normalizedEmail,
+      token: created.verificationToken
+    }).catch(async (mailError) => {
+      await deletePendingCustomerRegistration(created.userId, created.verificationToken).catch(() => {});
+      console.error('Customer verification email could not be delivered:', mailError.message);
+    });
+  }).catch((error) => {
+    console.error('Customer registration could not be completed:', error.message);
+  });
+
+  return res.status(202).json({ ok: true, message: 'If this email can be registered, a verification link will be sent.' });
 });
 app.post('/api/customer/claim-legacy', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
