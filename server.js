@@ -18,7 +18,7 @@ import { generateInstagramReply } from './lib/ai-reply.js';
 import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from './lib/instagram-send.js';
 import { subscribeInstagramAccountToMessages } from './lib/meta-webhooks.js';
 import { getPool, enqueueIncomingInstagramMessage, failWebhookMessageSend, completeWebhookMessage, getWorkerHeartbeat } from './lib/account-store.js';
-import { registerCustomer, verifyCustomerEmail, authenticateCustomer, getCustomerSessionIdentity, requestCustomerPasswordReset, resetCustomerPassword } from './lib/customer-accounts.js';
+import { registerCustomer, verifyCustomerEmail, authenticateCustomer, getCustomerSessionIdentity, requestCustomerPasswordReset, resetCustomerPassword, deletePendingCustomerRegistration } from './lib/customer-accounts.js';
 import { sendCustomerVerificationEmail, sendCustomerPasswordResetEmail } from './lib/customer-email.js';
 import { listTenantInstagramAccounts, getTenantInstagramAccount, saveTenantInstagramAccount, deactivateTenantInstagramAccount, getTenantAccountSettings, saveTenantAccountSettings, getTenantAccountAnalytics, getTenantInboxMessages, reserveTenantTestReply, getTenantAccountAutomationProof } from './lib/tenant-account-store.js';
 
@@ -187,7 +187,7 @@ app.post('/api/customer/register', requireSameOrigin, async (req, res) => {
     const created = await registerCustomer({ email: req.body?.email, password: req.body?.password, workspaceName: req.body?.workspaceName });
     if (created.created) {
       try { await sendCustomerVerificationEmail({ email: String(req.body.email).trim(), token: created.verificationToken }); }
-      catch (mailError) { console.error('Customer verification email could not be delivered:', mailError.message); return res.status(503).json({ ok: false, error: 'Email verification could not be sent. Please try again later.' }); }
+      catch (mailError) { await deletePendingCustomerRegistration(created.userId).catch(() => {}); console.error('Customer verification email could not be delivered:', mailError.message); return res.status(503).json({ ok: false, error: 'Email verification could not be sent. Please try again later.' }); }
     }
     return res.status(202).json({ ok: true, message: 'If this email can be registered, a verification link will be sent.' });
   } catch (error) {
