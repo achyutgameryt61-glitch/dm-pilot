@@ -26,7 +26,7 @@ class DmPilotApi {
     private val base = BuildConfig.API_BASE_URL.trimEnd('/')
     private val cookies = object : CookieJar {
         private val jar = ConcurrentHashMap<String, List<Cookie>>()
-        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) = synchronized(jar) {
             val now = System.currentTimeMillis()
             val merged = (jar[url.host].orEmpty().filter { it.expiresAt > now } + cookies)
                 .associateBy { Triple(it.name, it.domain, it.path) }
@@ -34,13 +34,13 @@ class DmPilotApi {
                 .filter { it.expiresAt > now }
             jar[url.host] = merged
         }
-        override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(jar) {
             val now = System.currentTimeMillis()
             val valid = jar[url.host].orEmpty().filter { it.expiresAt > now && it.matches(url) }
             jar[url.host] = valid
-            return valid
+            valid
         }
-        fun clear() { jar.clear() }
+        fun clear() = synchronized(jar) { jar.clear() }
     }
     private val client = OkHttpClient.Builder().cookieJar(cookies).connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
