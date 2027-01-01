@@ -9,11 +9,12 @@ test('server and owner hash generator have valid JavaScript syntax', async () =>
   assert.doesNotThrow(() => execFileSync(process.execPath, ['--check', new URL('../scripts/create-owner-password-hash.js', import.meta.url).pathname]));
 });
 
-test('dashboard inline script has valid JavaScript syntax', async () => {
+test('external dashboard script has valid JavaScript syntax', async () => {
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
-  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)];
-  assert.equal(scripts.length, 1, 'expected one inline dashboard script');
-  assert.doesNotThrow(() => new vm.Script(scripts[0][1], { filename: 'dashboard-inline.js' }));
+  assert.match(html, /<script src="\\/app\\.js" defer><\\/script>/i);
+  assert.doesNotMatch(html, /<script\\b(?![^>]*\\bsrc=)[^>]*>[\\s\\S]*?<\\/script>/i);
+  const script = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.doesNotThrow(() => new vm.Script(script, { filename: 'app.js' }));
 });
 
 test('dashboard contains owner login and logout controls without changing preview copy', async () => {
