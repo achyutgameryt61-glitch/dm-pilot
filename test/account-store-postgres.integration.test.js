@@ -13,6 +13,7 @@ import {
   completeWebhookMessage,
   getAccountInboxMessages,
   getAccountAnalytics,
+  expireUncertainWebhookSends,
   closePool
 } from '../lib/account-store.js';
 
@@ -189,6 +190,98 @@ test('concurrent workers cannot split one sender burst into overlapping AI batch
     assert.match(claims[0].batchMessageText, /Second rapid message/);
     assert.match(claims[0].batchMessageText, /Third rapid message/);
     assert.equal(claims[0].batchMessageIds.length, 2);
+  } finally {
+    if (account) {
+      await getPool().query('DELETE FROM instagram_accounts WHERE id = $1', [account.id]);
+    }
+    await closePool();
+  }
+});
+
+
+test('recovery safely requeues stale processing and fails exhausted or uncertain sends', {
+  skip: !enabled && 'Set DM_PILOT_TEST_DATABASE_URL to run PostgreSQL integration tests.'
+}, async () => {
+  const instagramUserId = 'integration-recovery-' + randomUUID();
+  let account;
+  try {
+    account = await saveInstagramAccount({
+      instagramUserId,
+      username: 'integration_recovery_test',
+      accessToken: 'recovery-test-token'
+    });
+    const pairs = [
+      { parent: 'recovery-safe-parent', child: 'recovery-safe-child' },
+      { parent: 'recovery-exhausted-parent', child: 'recovery-exhausted-child' },
+      { parent: 'recovery-uncertain-parent', child: 'recovery-uncertain-child' }
+    ];
+    const eventKeys = [];
+    for (const pair of pairs) {
+      for (const kind of ['parent', 'child']) {
+        const eventKey = pair[kind] + ':' + randomUUID();
+        eventKeys.push(eventKey);
+        assert.equal((await enqueueIncomingInstagramMessage({
+          eventKey,
+          instagramAccountId,
+          senderId: pair.parent + '-sender',
+          text: kind + ' recovery test message',
+          timestamp: Date.now()
+        })).status, 'queued');
+        pair[kind + 'EventKey'] = eventKey;
+      }
+    }
+    await getPool().query(
+      \`UPDATE webhook_inbox AS parent
+          SET status = CASE
+                WHEN parent.event_key LIKE 'recovery-uncertain-parent:%' THEN 'sending'
+                ELSE 'processing'
+              END,
+              attempts = CASE
+                WHEN parent.event_key LIKE 'recovery-exhausted-parent:%' THEN 5
+                ELSE 1
+              END,
+              claimed_at = CASE
+                WHEN parent.event_key LIKE 'recovery-uncertain-parent:%' THEN NULL
+                ELSE NOW() - INTERVAL '6 minutes'
+              END,
+              sending_started_at = CASE
+                WHEN parent.event_key LIKE 'recovery-uncertain-parent:%' THEN NOW() - INTERVAL '11 minutes'
+                ELSE NULL
+              END
+        WHERE parent.event_key = ANY($1::text[])
+          AND parent.event_key LIKE '%parent:%'\`,
+      [eventKeys]
+    );
+    for (const pair of pairs) {
+      await getPool().query(
+        \`UPDATE webhook_inbox AS child
+            SET status = 'batched', batch_leader_id = parent.id
+           FROM webhook_inbox AS parent
+          WHERE child.event_key = $1 AND parent.event_key = $2\`,
+        [pair.childEventKey, pair.parentEventKey]
+      );
+    }
+
+    const recovery = await expireUncertainWebhookSends(5);
+    assert.equal(Number(recovery.recovered_processing), 1);
+    assert.equal(Number(recovery.failed_processing), 1);
+    assert.equal(Number(recovery.uncertain_sends), 1);
+
+    const states = await getPool().query(
+      \`SELECT event_key, status, last_error
+         FROM webhook_inbox
+        WHERE event_key = ANY($1::text[])\`,
+      [eventKeys]
+    );
+    const byKey = new Map(states.rows.map((row) => [row.event_key, row]));
+    assert.equal(byKey.get(pairs[0].parentEventKey).status, 'pending');
+    assert.match(byKey.get(pairs[0].parentEventKey).last_error, /safely returned to queue/);
+    assert.equal(byKey.get(pairs[0].childEventKey).status, 'batched');
+    assert.equal(byKey.get(pairs[1].parentEventKey).status, 'failed');
+    assert.equal(byKey.get(pairs[1].childEventKey).status, 'failed');
+    assert.equal(byKey.get(pairs[2].parentEventKey).status, 'failed');
+    assert.equal(byKey.get(pairs[2].childEventKey).status, 'failed');
+    assert.match(byKey.get(pairs[2].parentEventKey).last_error, /Send result uncertain/);
   } finally {
     if (account) {
       await getPool().query('DELETE FROM instagram_accounts WHERE id = $1', [account.id]);
