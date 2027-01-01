@@ -11,6 +11,7 @@ import org.json.JSONObject
 import org.json.JSONArray
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -24,7 +25,7 @@ data class AutomationSummary(val enabled:Boolean, val canEnable:Boolean, val sum
 class DmPilotApi {
     private val base = BuildConfig.API_BASE_URL.trimEnd('/')
     private val cookies = object : CookieJar {
-        private val jar = mutableMapOf<String, List<Cookie>>()
+        private val jar = ConcurrentHashMap<String, List<Cookie>>()
         override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) { jar[url.host] = cookies }
         override fun loadForRequest(url: HttpUrl): List<Cookie> = jar[url.host]?.filter { it.expiresAt > System.currentTimeMillis() } ?: emptyList()
         fun clear() { jar.clear() }
