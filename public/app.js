@@ -172,6 +172,7 @@ $('resend-verification').addEventListener('click',async()=>{
   const response=await fetch('/api/customer/verification/resend',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email})});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Could not resend verification email.');
+  clearLoginPasswords();
   $('owner-login-error').textContent=data.message||'If the account is awaiting verification, a new link will be sent.';
  }catch(error){
   $('owner-login-error').textContent=error.message==='Failed to fetch'?'Could not reach DM Pilot. Please try again.':error.message;
@@ -182,7 +183,7 @@ $('forgot-password').addEventListener('click',async()=>{
  if(!email){$('owner-login-error').textContent='Enter your email address first.';return;}
  try{
   const response=await fetch('/api/customer/password-reset/request',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email})});
-  const data=await response.json();$('owner-login-error').textContent=data.message||'If the account exists, a reset link will be sent.';
+  const data=await response.json();clearLoginPasswords();$('owner-login-error').textContent=data.message||'If the account exists, a reset link will be sent.';
  }catch{$('owner-login-error').textContent='Could not request a reset link. Please try again.';}
 });
 async function processAccountLink(){
