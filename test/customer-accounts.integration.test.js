@@ -60,6 +60,7 @@ test('customer registration requires email verification and password reset revok
   const firstPassword = 'first-customer-password-123';
   const secondPassword = 'second-customer-password-456';
   let registration;
+  let raceRegistration;
   try {
     registration = await registerCustomer({ email, password: firstPassword, workspaceName: 'Private test workspace' });
     assert.equal(registration.created, true);
@@ -72,6 +73,29 @@ test('customer registration requires email verification and password reset revok
     assert.equal(await verifyCustomerEmail(resentVerification.token), true);
     assert.equal(await verifyCustomerEmail(resentVerification.token), false);
     assert.equal(await requestCustomerEmailVerification(email), null);
+
+    // Verification and failed-delivery cleanup must serialize on the user
+    // row: exactly one may win, without a token/user lock-order deadlock.
+    const raceEmail = `verification-race-${randomUUID()}@example.test`;
+    raceRegistration = await registerCustomer({
+      email: raceEmail,
+      password: 'verification-race-password-123'
+    });
+    const [raceVerified, raceDeleted] = await Promise.all([
+      verifyCustomerEmail(raceRegistration.verificationToken),
+      deletePendingCustomerRegistration(
+        raceRegistration.userId,
+        raceRegistration.verificationToken
+      )
+    ]);
+    assert.notEqual(raceVerified, raceDeleted);
+    assert.equal(
+      Boolean(await authenticateCustomer({
+        email: raceEmail,
+        password: 'verification-race-password-123'
+      })),
+      raceVerified
+    );
 
     const identity = await authenticateCustomer({ email, password: firstPassword });
     assert.ok(identity);
@@ -98,6 +122,12 @@ test('customer registration requires email verification and password reset revok
     }
     if (registration?.tenantId) {
       await getPool().query('DELETE FROM tenants WHERE id = $1', [registration.tenantId]);
+    }
+    if (raceRegistration?.userId) {
+      await getPool().query('DELETE FROM customer_users WHERE id = $1', [raceRegistration.userId]);
+    }
+    if (raceRegistration?.tenantId) {
+      await getPool().query('DELETE FROM tenants WHERE id = $1', [raceRegistration.tenantId]);
     }
     await closePool();
   }
