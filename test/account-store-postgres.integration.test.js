@@ -8,6 +8,7 @@ import {
   saveAccountSettings,
   enqueueIncomingInstagramMessage,
   claimNextWebhookMessage,
+  retryWebhookMessage,
   markWebhookMessageSending,
   completeWebhookMessage,
   getAccountInboxMessages,
@@ -68,10 +69,18 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
     assert.equal(claimed.account.accessToken, 'unified-login-token-secret');
     assert.equal(claimed.account.automationEnabled, true);
 
-    assert.equal(await markWebhookMessageSending(claimed.id, claimed.attempts), true);
-    assert.equal(await completeWebhookMessage(claimed.id, {
+    // A temporary AI failure must retain the grouped text and member IDs for retry.
+    assert.equal((await retryWebhookMessage(claimed.id, claimed.attempts, new Error('temporary test failure'), 5)).status, 'pending');
+    await getPool().query('UPDATE webhook_inbox SET next_attempt_at = NOW() WHERE id = $1', [claimed.id]);
+    const retried = await claimNextWebhookMessage(5);
+    assert.equal(retried.id, claimed.id);
+    assert.match(retried.batchMessageText, /second quick message/);
+    assert.equal(retried.batchMessageIds.length, 1);
+
+    assert.equal(await markWebhookMessageSending(retried.id, retried.attempts), true);
+    assert.equal(await completeWebhookMessage(retried.id, {
       responseSent: true,
-      expectedAttempt: claimed.attempts
+      expectedAttempt: retried.attempts
     }), true);
 
     const inbox = await getAccountInboxMessages(account.id, 10);
