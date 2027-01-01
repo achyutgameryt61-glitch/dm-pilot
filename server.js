@@ -286,18 +286,14 @@ app.post('/api/customer/verification/resend', requireSameOrigin, async (req, res
     return res.status(503).json({ ok: false, error: 'Email verification is temporarily unavailable.' });
   }
   if (!emailLimit.allowed) return res.status(202).json(genericResponse);
-  try {
-    const verification = await requestCustomerEmailVerification(req.body?.email);
-    if (verification) {
-      // Keep the response independent of account existence and mail-provider latency.
-      void sendCustomerVerificationEmail(verification)
-        .catch((mailError) => console.error('Resent customer verification email could not be delivered:', mailError.message));
-    }
-    return res.status(202).json(genericResponse);
-  } catch (error) {
-    console.error('Customer verification resend failed:', error.message);
-    return res.status(503).json({ ok: false, error: 'Email verification is temporarily unavailable.' });
-  }
+  // Defer both account lookup and delivery so known/unknown addresses do
+  // not produce distinguishable database or email-provider response timing.
+  void requestCustomerEmailVerification(req.body?.email)
+    .then((verification) => verification
+      ? sendCustomerVerificationEmail(verification)
+      : null)
+    .catch((error) => console.error('Customer verification resend could not be completed:', error.message));
+  return res.status(202).json(genericResponse);
 });
 app.post('/api/customer/login', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -356,14 +352,11 @@ app.post('/api/customer/password-reset/request', requireSameOrigin, async (req, 
     res.set('Retry-After', String(emailLimit.retryAfterSeconds));
     return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
   }
-  try {
-    const reset = await requestCustomerPasswordReset(req.body?.email);
-    // Avoid exposing account existence through mail-provider response timing.
-    if (reset) {
-      void sendCustomerPasswordResetEmail(reset)
-        .catch((mailError) => console.error('Customer password reset email could not be delivered:', mailError.message));
-    }
-  } catch (error) { console.error('Password reset request failed:', error.message); }
+  // Defer account lookup and email delivery until after the generic response,
+  // keeping account existence out of response-body and response-time channels.
+  void requestCustomerPasswordReset(req.body?.email)
+    .then((reset) => reset ? sendCustomerPasswordResetEmail(reset) : null)
+    .catch((error) => console.error('Password reset request could not be completed:', error.message));
   return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
 });
 app.post('/api/customer/password-reset/complete', requireSameOrigin, async (req, res) => {
