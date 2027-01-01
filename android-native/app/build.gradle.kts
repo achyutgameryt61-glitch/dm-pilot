@@ -5,6 +5,21 @@ plugins {
 }
 val apiBaseUrl = providers.gradleProperty("DM_PILOT_API_BASE_URL").orElse("https://dm-pilot-wlb4.onrender.com").get()
 require(apiBaseUrl.startsWith("https://")) { "DM_PILOT_API_BASE_URL must use HTTPS." }
+
+// Release signing is optional for CI compile checks, but all four values must
+// be supplied together before a signed Release APK can be produced.
+val releaseStoreFile = providers.environmentVariable("DM_PILOT_RELEASE_STORE_FILE").orNull
+val releaseStorePassword = providers.environmentVariable("DM_PILOT_RELEASE_STORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("DM_PILOT_RELEASE_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("DM_PILOT_RELEASE_KEY_PASSWORD").orNull
+val releaseSigningValues = listOf(
+    releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword
+)
+val releaseSigningConfigured = releaseSigningValues.any { !it.isNullOrBlank() }
+val releaseSigningComplete = releaseSigningValues.all { !it.isNullOrBlank() }
+check(!releaseSigningConfigured || releaseSigningComplete) {
+    "Release signing requires DM_PILOT_RELEASE_STORE_FILE, DM_PILOT_RELEASE_STORE_PASSWORD, DM_PILOT_RELEASE_KEY_ALIAS, and DM_PILOT_RELEASE_KEY_PASSWORD."
+}
 android {
     namespace = "com.dmpilot.app"
     buildFeatures { buildConfig = true }
@@ -17,7 +32,25 @@ android {
         versionName = "1.0.0"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
-    buildTypes { release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
+    signingConfigs {
+        if (releaseSigningComplete) {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (releaseSigningComplete) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
