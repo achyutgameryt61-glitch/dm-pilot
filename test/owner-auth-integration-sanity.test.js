@@ -66,6 +66,13 @@ test('public policy pages describe customer accounts, email, AI, retention and d
   assert.match(deletion, /Disconnecting Instagram.*does not by itself delete historical inbox records/i);
 });
 
+test('disabling legacy owner login also disables existing owner sessions and workspace claims', async () => {
+  const server = await readFile(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(server, /if \(ownerPasswordHash && req\.session\.ownerAuthenticated === true\)/);
+  assert.match(server, /if \(!ownerPasswordHash \|\| req\.session\.ownerAuthenticated !== true\)/);
+  assert.match(server, /authenticated: Boolean\(ownerPasswordHash\) && req\.session\.ownerAuthenticated === true/);
+});
+
 test('workspace middleware is mounted before protected API and Meta OAuth routes', async () => {
   const server = await readFile(new URL('../server.js', import.meta.url), 'utf8');
   const ownerLogin = server.indexOf("app.post('/api/owner/login'");
