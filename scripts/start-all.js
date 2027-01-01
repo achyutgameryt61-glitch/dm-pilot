@@ -12,7 +12,7 @@ function startChild(name, args) {
   children.set(name, child);
   child.on('error', (error) => {
     console.error(`DM Pilot ${name} process error:`, error.message);
-    if (name === 'server') shutdown(1);
+    if (name === 'server') void shutdown(1);
   });
   child.on('exit', (code, signal) => {
     if (children.get(name) === child) children.delete(name);
@@ -20,7 +20,7 @@ function startChild(name, args) {
     if (name === 'server') {
       serverExited = true;
       console.error(`DM Pilot web server exited (code=${code}, signal=${signal || 'none'}).`);
-      shutdown(code ?? 1);
+      void shutdown(code ?? 1);
       return;
     }
     console.error(`DM Pilot worker exited (code=${code}, signal=${signal || 'none'}); restarting in 5 seconds.`);
@@ -31,32 +31,32 @@ function startChild(name, args) {
   return child;
 }
 
-function shutdown(exitCode = 0) {
+async function shutdown(exitCode = 0) {
   if (stopping) return;
   stopping = true;
-  for (const child of children.values()) {
+  const active = [...children.values()];
+  const exited = Promise.all(active.map((child) => new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) return resolve();
+    child.once('exit', resolve);
+  })));
+  for (const child of active) {
     try { child.kill('SIGTERM'); } catch {}
   }
-  const forceExit = setTimeout(() => {
-    for (const child of children.values()) {
-      try { child.kill('SIGKILL'); } catch {}
-    }
-    process.exit(exitCode);
-  }, 8000);
-  forceExit.unref();
-  if (children.size === 0) process.exit(exitCode);
-  for (const child of children.values()) {
-    child.once('exit', () => {
-      if ([...children.values()].every((item) => item.exitCode !== null || item.killed)) {
-        clearTimeout(forceExit);
-        process.exit(exitCode);
+  const forceKill = setTimeout(() => {
+    for (const child of active) {
+      if (child.exitCode === null && child.signalCode === null) {
+        try { child.kill('SIGKILL'); } catch {}
       }
-    });
-  }
+    }
+  }, 7000);
+  forceKill.unref();
+  await exited;
+  clearTimeout(forceKill);
+  process.exit(exitCode);
 }
 
-process.on('SIGTERM', () => shutdown(0));
-process.on('SIGINT', () => shutdown(0));
+process.on('SIGTERM', () => void shutdown(0));
+process.on('SIGINT', () => void shutdown(0));
 
 console.log('Starting DM Pilot web service and background worker in one Render service.');
 startChild('server', ['server.js']);
