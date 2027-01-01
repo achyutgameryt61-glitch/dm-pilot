@@ -116,7 +116,7 @@ private fun PilotApp(api: DmPilotApi) {
                             refresh()
                         }
                     }
-                    if (submittedMode != "register") password = ""
+                    password = ""
                 } catch (e: Exception) {
                     error = e.message ?: if (submittedMode == "register") "Registration failed." else "Login failed."
                 } finally { loading = false }
