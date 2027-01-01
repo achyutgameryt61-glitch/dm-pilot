@@ -31,6 +31,9 @@ validateMetaGraphVersion(process.env.META_GRAPH_VERSION || 'v27.0');
 if (isProduction && !process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL must be set in production; in-memory sessions and storage are not production-safe.');
 }
+if (isProduction && Buffer.byteLength(process.env.SESSION_SECRET || '', 'utf8') < 32) {
+  throw new Error('SESSION_SECRET must contain at least 32 bytes in production so sessions and distributed authentication limits remain stable across restarts.');
+}
 if (isProduction && !/^[a-f0-9]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || '')) {
   throw new Error('TOKEN_ENCRYPTION_KEY must be a 64-character hexadecimal key in production.');
 }
