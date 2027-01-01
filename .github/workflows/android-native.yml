@@ -9,7 +9,7 @@ on:
       - '.github/workflows/android-native.yml'
   workflow_dispatch:
 concurrency:
-  group: native-android-${{ github.ref }}
+  group: native-android-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
