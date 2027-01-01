@@ -22,7 +22,7 @@ data class ReadinessCheck(val label:String, val ready:Boolean)
 data class AutomationSummary(val enabled:Boolean, val canEnable:Boolean, val summary:String, val checks:List<ReadinessCheck>)
 
 class DmPilotApi {
-    private val base = "https://dm-pilot-wlb4.onrender.com"
+    private val base = BuildConfig.API_BASE_URL.trimEnd('/')
     private val cookies = object : CookieJar {
         private val jar = mutableMapOf<String, List<Cookie>>()
         override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) { jar[url.host] = cookies }
