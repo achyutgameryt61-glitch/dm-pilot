@@ -196,6 +196,37 @@ app.post('/api/customer/register', requireSameOrigin, async (req, res) => {
     return res.status(503).json({ ok: false, error: 'Could not create your DM Pilot account.' });
   }
 });
+app.post('/api/customer/claim-legacy', requireSameOrigin, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (req.session.ownerAuthenticated !== true) {
+    return res.status(403).json({ ok: false, error: 'Sign in with the existing installation owner login before claiming this workspace.' });
+  }
+  try {
+    const legacy = await getPool().query(
+      "SELECT id FROM tenants WHERE name = 'Legacy owner workspace' ORDER BY id LIMIT 1"
+    );
+    if (!legacy.rowCount) return res.status(404).json({ ok: false, error: 'The existing private workspace was not found.' });
+    const created = await registerCustomer({
+      email: req.body?.email,
+      password: req.body?.password,
+      claimLegacyTenantId: String(legacy.rows[0].id)
+    });
+    if (created.created) {
+      try {
+        await sendCustomerVerificationEmail({ email: String(req.body.email).trim(), token: created.verificationToken });
+      } catch (mailError) {
+        await deletePendingCustomerRegistration(created.userId).catch(() => {});
+        console.error('Legacy workspace claim email could not be delivered:', mailError.message);
+      }
+    }
+    return res.status(202).json({ ok: true, message: 'If this email can be linked, a verification link will be sent. Verify it, then sign in with your personal customer login.' });
+  } catch (error) {
+    if (error instanceof TypeError) return res.status(400).json({ ok: false, error: error.message });
+    console.error('Legacy workspace claim failed:', error.message);
+    return res.status(503).json({ ok: false, error: 'Could not link the private workspace right now.' });
+  }
+});
+
 app.post('/api/customer/verify-email', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   try {
