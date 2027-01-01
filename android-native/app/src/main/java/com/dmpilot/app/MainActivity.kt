@@ -1,6 +1,8 @@
 package com.dmpilot.app
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -20,12 +22,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val Ink = Color(0xFF090B12)
 private val Panel = Color(0xFF111522)
@@ -42,7 +47,9 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun PilotApp(api: DmPilotApi) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val refreshMutex = remember { Mutex() }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var authMode by remember { mutableStateOf("customer") }
@@ -53,33 +60,65 @@ private fun PilotApp(api: DmPilotApi) {
     var status by remember { mutableStateOf<DashboardStatus?>(null) }
     var accounts by remember { mutableStateOf<List<InstagramAccountOption>>(emptyList()) }
     var inbox by remember { mutableStateOf<List<InboxMessage>>(emptyList()) }
+    var inboxHasMore by remember { mutableStateOf(false) }
+    var inboxCursor by remember { mutableStateOf<String?>(null) }
     var analytics by remember { mutableStateOf<AnalyticsSummary?>(null) }
     var instructions by remember { mutableStateOf("") }
     var automation by remember { mutableStateOf<AutomationSummary?>(null) }
 
-    suspend fun refresh() {
-            loading = true
-            error = null
-            // Clear the previous account's private view before loading the
-            // newly selected account. A failed request must not leave stale
-            // inbox or analytics visible under the new account selection.
-            status = null
-            inbox = emptyList()
-            analytics = null
-            instructions = ""
-            automation = null
-            accounts = emptyList()
-            try {
+    suspend fun refresh() = refreshMutex.withLock {
+        loading = true
+        error = null
+        // Clear the previous account's private view before loading the
+        // newly selected account. A failed request must not leave stale
+        // inbox or analytics visible under the new account selection.
+        status = null
+        inbox = emptyList()
+        inboxHasMore = false
+        inboxCursor = null
+        analytics = null
+        instructions = ""
+        automation = null
+        accounts = emptyList()
+        try {
+            status = api.status()
+            accounts = api.availableAccounts()
+
+            // Do not trust a stale selected ID if the account was disconnected.
+            val selectedAccountIsActive = status?.accountId?.let { selectedId ->
+                accounts.any { it.id == selectedId }
+            } == true
+            if (status?.connected == true && !selectedAccountIsActive) {
+                status = status?.copy(connected = false, username = null, accountId = null)
+            }
+
+            // A fresh native session has no browser selection. When exactly
+            // one customer-owned account exists, selecting it is unambiguous.
+            if (status?.connected != true && accounts.size == 1) {
+                api.selectAccount(accounts.single().id)
                 status = api.status()
-                accounts = api.availableAccounts()
-                if (status?.connected == true) {
-                    inbox = api.inbox()
-                    analytics = api.analytics()
-                    instructions = api.instructions()
-                    automation = api.automation()
-                }
-            } catch (e: Exception) { error = e.message ?: "Could not load DM Pilot." }
-            finally { loading = false }
+            }
+
+            if (status?.connected == true) {
+                val firstPage = api.inbox()
+                inbox = firstPage.messages
+                inboxHasMore = firstPage.hasMore
+                inboxCursor = firstPage.nextCursor
+                analytics = api.analytics()
+                instructions = api.instructions()
+                automation = api.automation()
+            } else {
+                inbox = emptyList()
+                inboxHasMore = false
+                inboxCursor = null
+                analytics = null
+                automation = null
+            }
+        } catch (e: Exception) {
+            error = e.message ?: "Could not load DM Pilot."
+        } finally {
+            loading = false
+        }
     }
 
     if (!loggedIn) {
@@ -146,7 +185,23 @@ private fun PilotApp(api: DmPilotApi) {
                 error?.let { Text(it, color = Color(0xFFFF8B8B)) }
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 when(page) {
-                    "Inbox" -> InboxScreen(inbox)
+                    "Inbox" -> InboxScreen(inbox, loading, inboxHasMore) {
+                        val cursor = inboxCursor
+                        if (cursor != null && !loading) scope.launch {
+                            loading = true
+                            error = null
+                            try {
+                                val older = api.inbox(cursor)
+                                inbox = inbox + older.messages
+                                inboxHasMore = older.hasMore
+                                inboxCursor = older.nextCursor
+                            } catch (e: Exception) {
+                                error = e.message ?: "Could not load older messages."
+                            } finally {
+                                loading = false
+                            }
+                        }
+                    }
                     "Analytics" -> AnalyticsScreen(analytics)
                     "Settings" -> SettingsScreen(instructions, { instructions = it }, automation, loading, {
                         scope.launch { loading = true; try { api.saveInstructions(instructions); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
@@ -168,6 +223,8 @@ private fun PilotApp(api: DmPilotApi) {
                                 authMode = "customer"
                                 status = null
                                 inbox = emptyList()
+                                inboxHasMore = false
+                                inboxCursor = null
                                 automation = null
                                 analytics = null
                                 instructions = ""
@@ -177,8 +234,30 @@ private fun PilotApp(api: DmPilotApi) {
                             }
                         }
                     })
-                    else -> HomeScreen(status, automation, inbox.size, accounts, loading) { accountId ->
-                        scope.launch { loading = true; try { api.selectAccount(accountId); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
+                    else -> HomeScreen(
+                        status = status,
+                        automation = automation,
+                        inboxCount = inbox.size,
+                        accounts = accounts,
+                        loading = loading,
+                        onOpenWeb = {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.API_BASE_URL))
+                            )
+                        }
+                    ) { accountId ->
+                        scope.launch {
+                            loading = true
+                            error = null
+                            try {
+                                api.selectAccount(accountId)
+                                refresh()
+                            } catch (e: Exception) {
+                                error = e.message ?: "Could not select account."
+                            } finally {
+                                loading = false
+                            }
+                        }
                     }
                 }
             }
@@ -275,17 +354,33 @@ private fun LoginScreen(
 }
 
 @Composable
-private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?, inboxCount: Int, accounts: List<InstagramAccountOption>, loading: Boolean, onSelect: (String) -> Unit) {
+private fun HomeScreen(
+    status: DashboardStatus?,
+    automation: AutomationSummary?,
+    inboxCount: Int,
+    accounts: List<InstagramAccountOption>,
+    loading: Boolean,
+    onOpenWeb: () -> Unit,
+    onSelect: (String) -> Unit
+) {
     Text("Overview", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StatCard("Instagram", status?.username ?: "Not connected", Modifier.weight(1f))
+        StatCard("Instagram", status?.username ?: if (loading) "Checking…" else "Not connected", Modifier.weight(1f))
         StatCard("Inbox", inboxCount.toString(), Modifier.weight(1f))
     }
     StatCard("Automation", if(automation?.enabled == true) "Enabled" else "OFF", Modifier.fillMaxWidth())
     PanelCard {
         Text("Connection", color = Color.White, fontWeight = FontWeight.SemiBold)
-        Text(if(status?.connected == true) "Instagram account connected" else "No account selected in this app session.", color = Muted)
+        Text(
+            when {
+                status?.connected == true -> "Instagram account connected"
+                loading && status == null -> "Checking Instagram connection…"
+                accounts.isNotEmpty() -> "Choose an Instagram account for this app session."
+                else -> "No Instagram account is connected to this workspace."
+            },
+            color = Muted
+        )
         if(accounts.isNotEmpty() && (status?.connected != true || accounts.size > 1)) {
             Text(if(status?.connected == true) "Switch Instagram account" else "Available Instagram accounts", color = Color.White, fontWeight = FontWeight.Medium)
             accounts.forEach { account ->
@@ -295,22 +390,43 @@ private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?,
                 }
             }
         }
-        if(accounts.isEmpty()) Text("Connect Instagram once from the secure web dashboard, then refresh here.", color = Muted, fontSize = 12.sp)
+        if (accounts.isEmpty() && !loading) {
+            Text("Connect Instagram from the secure web dashboard, then return here and refresh.", color = Muted, fontSize = 12.sp)
+            OutlinedButton(onClick = onOpenWeb, modifier = Modifier.fillMaxWidth()) {
+                Text("Open secure web dashboard")
+            }
+        }
     }
-    PanelCard { Text("Safety status", color = Color.White, fontWeight = FontWeight.SemiBold); Text(automation?.summary ?: "Readiness information is unavailable.", color = Muted) }
+    PanelCard { Text("Safety status", color = Color.White, fontWeight = FontWeight.SemiBold); Text(automation?.summary ?: if (loading) "Checking readiness…" else "Readiness information is unavailable.", color = Muted) }
 }
 
 @Composable
-private fun InboxScreen(messages: List<InboxMessage>) {
+private fun InboxScreen(
+    messages: List<InboxMessage>,
+    loading: Boolean,
+    hasMore: Boolean,
+    onLoadOlder: () -> Unit
+) {
     Text("Inbox", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
     if(messages.isEmpty()) Text("No messages loaded yet.", color = Muted)
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(messages) { message -> PanelCard {
+        items(messages, key = { it.id }) { message -> PanelCard {
             Text(message.sender, color = Violet, fontWeight = FontWeight.SemiBold)
             Text(message.text, color = Color.White)
             Text(message.time, color = Muted, fontSize = 11.sp)
         } }
+        if (hasMore) {
+            item {
+                OutlinedButton(
+                    onClick = onLoadOlder,
+                    enabled = !loading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (loading) "Loading…" else "Load older messages")
+                }
+            }
+        }
     }
 }
 
