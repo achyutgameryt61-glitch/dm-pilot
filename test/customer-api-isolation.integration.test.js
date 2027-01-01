@@ -22,6 +22,18 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
   await new Promise((resolve) => server.once('listening', resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
   process.env.APP_ORIGIN = origin;
+  process.env.EMAIL_FROM = 'DM Pilot <verified@example.test>';
+  process.env.RESEND_API_KEY = 'test-only-resend-key';
+  globalThis.fetch = async (url, options = {}) => {
+    if (String(url) === 'https://api.resend.com/emails') {
+      sentVerificationEmails.push({ url: String(url), options, body: JSON.parse(options.body) });
+      return new Response('{"id":"test-email"}', {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      });
+    }
+    return originalFetch(url, options);
+  };
 
   const pool = getPool();
   const suffix = randomUUID();
@@ -29,6 +41,14 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
   const emailB = `http-b-${suffix}@example.test`;
   let userA;
   let userB;
+  let pendingResendUser;
+  const previousEmailEnv = {
+    appOrigin: process.env.APP_ORIGIN,
+    emailFrom: process.env.EMAIL_FROM,
+    resendApiKey: process.env.RESEND_API_KEY
+  };
+  const originalFetch = globalThis.fetch;
+  const sentVerificationEmails = [];
   let cookieA;
   let cookieB;
 
@@ -167,14 +187,43 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.equal(logoutA.response.status, 200);
     const afterLogout = await request('/api/accounts/available', { cookie: cookieA });
     assert.equal(afterLogout.response.status, 401);
+
+    // A pending customer can request a fresh link, while an unknown email
+    // receives the same public response and does not trigger an email.
+    pendingResendUser = await registerCustomer({
+      email: `pending-resend-${suffix}@example.test`,
+      password: 'pending-resend-password-123'
+    });
+    assert.equal(pendingResendUser.created, true);
+    const resendResponse = await request('/api/customer/verification/resend', {
+      method: 'POST',
+      body: { email: `pending-resend-${suffix}@example.test` }
+    });
+    const unknownResendResponse = await request('/api/customer/verification/resend', {
+      method: 'POST',
+      body: { email: `unknown-resend-${suffix}@example.test` }
+    });
+    assert.equal(resendResponse.response.status, 202);
+    assert.equal(unknownResendResponse.response.status, 202);
+    assert.deepEqual(resendResponse.data, unknownResendResponse.data);
+    assert.equal(sentVerificationEmails.length, 1);
+    assert.equal(sentVerificationEmails[0].url, 'https://api.resend.com/emails');
+    assert.match(sentVerificationEmails[0].body.text, /#verify=/);
+    assert.doesNotMatch(sentVerificationEmails[0].body.text, /\?verify=/);
   } finally {
     if (cookieA) await request('/api/customer/logout', { method: 'POST', cookie: cookieA }).catch(() => {});
     if (cookieB) await request('/api/customer/logout', { method: 'POST', cookie: cookieB }).catch(() => {});
     await new Promise((resolve) => server.close(resolve));
     if (userA?.userId) await pool.query('DELETE FROM customer_users WHERE id = $1', [userA.userId]);
     if (userB?.userId) await pool.query('DELETE FROM customer_users WHERE id = $1', [userB.userId]);
+    if (pendingResendUser?.userId) await pool.query('DELETE FROM customer_users WHERE id = $1', [pendingResendUser.userId]);
     if (userA?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [userA.tenantId]);
     if (userB?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [userB.tenantId]);
+    if (pendingResendUser?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [pendingResendUser.tenantId]);
+    globalThis.fetch = originalFetch;
+    if (previousEmailEnv.appOrigin === undefined) delete process.env.APP_ORIGIN; else process.env.APP_ORIGIN = previousEmailEnv.appOrigin;
+    if (previousEmailEnv.emailFrom === undefined) delete process.env.EMAIL_FROM; else process.env.EMAIL_FROM = previousEmailEnv.emailFrom;
+    if (previousEmailEnv.resendApiKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = previousEmailEnv.resendApiKey;
     await closePool();
   }
 });
