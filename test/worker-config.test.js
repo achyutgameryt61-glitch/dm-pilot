@@ -51,7 +51,6 @@ test('rejects invalid retry timing inputs', () => {
   assert.throws(() => getRetryDelaySeconds({ attempt: 1, nowMs: NaN }), /Retry timing inputs are invalid/);
 });
 
-import { isRetryableAiError } from '../lib/worker-config.js';
 
 test('retries transient AI failures but stops retrying permanent provider rejections', () => {
   for (const status of [408, 409, 425, 429, 500, 502, 503, 599]) {
