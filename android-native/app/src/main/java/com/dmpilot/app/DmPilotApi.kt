@@ -49,6 +49,9 @@ class DmPilotApi {
     suspend fun requestPasswordReset(email:String) = withContext(Dispatchers.IO) {
         request("/api/customer/password-reset/request", "POST", JSONObject().put("email", email))
     }
+    suspend fun resendVerificationEmail(email:String) = withContext(Dispatchers.IO) {
+        request("/api/customer/verification/resend", "POST", JSONObject().put("email", email))
+    }
     suspend fun logout() = withContext(Dispatchers.IO) {
         try {
             request("/api/customer/logout", "POST", JSONObject())
