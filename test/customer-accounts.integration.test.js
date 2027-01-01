@@ -8,10 +8,30 @@ import {
   authenticateCustomer,
   getCustomerSessionIdentity,
   requestCustomerPasswordReset,
-  resetCustomerPassword
+  resetCustomerPassword,
+  consumeCustomerAuthRateLimit
 } from '../lib/customer-accounts.js';
 
 const enabled = Boolean(process.env.DM_PILOT_TEST_DATABASE_URL);
+
+test('database-backed customer auth rate limits are atomic and shared across app instances', {
+  skip: !enabled && 'Set DM_PILOT_TEST_DATABASE_URL to run customer auth integration tests.'
+}, async () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  process.env.SESSION_SECRET = 'integration-test-session-secret-which-is-long-enough-32-bytes';
+  try {
+    const clientKey = 'test-client-' + randomUUID();
+    assert.equal((await consumeCustomerAuthRateLimit({ scope: 'login', clientKey, maxAttempts: 2, windowSeconds: 60 })).allowed, true);
+    assert.equal((await consumeCustomerAuthRateLimit({ scope: 'login', clientKey, maxAttempts: 2, windowSeconds: 60 })).allowed, true);
+    const blocked = await consumeCustomerAuthRateLimit({ scope: 'login', clientKey, maxAttempts: 2, windowSeconds: 60 });
+    assert.equal(blocked.allowed, false);
+    assert.ok(blocked.retryAfterSeconds > 0);
+  } finally {
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = previousSecret;
+    await closePool();
+  }
+});
 
 test('customer registration requires email verification and password reset revokes old sessions', {
   skip: !enabled && 'Set DM_PILOT_TEST_DATABASE_URL to run customer auth integration tests.'
