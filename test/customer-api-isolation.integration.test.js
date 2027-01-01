@@ -70,6 +70,17 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     };
   }
 
+  async function waitForEmailCount(expected) {
+    const deadline = Date.now() + 5000;
+    while (sentVerificationEmails.length < expected && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(sentVerificationEmails.length, expected, 'expected email delivery was not triggered');
+    // Allow the unknown-address lookup to finish too; it must not send.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(sentVerificationEmails.length, expected, 'unknown email triggered a delivery');
+  }
+
   try {
     userA = await registerCustomer({ email: emailA, password: 'customer-a-password-123' });
     userB = await registerCustomer({ email: emailB, password: 'customer-b-password-456' });
@@ -206,7 +217,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.equal(resendResponse.response.status, 202);
     assert.equal(unknownResendResponse.response.status, 202);
     assert.deepEqual(resendResponse.data, unknownResendResponse.data);
-    assert.equal(sentVerificationEmails.length, 1);
+    await waitForEmailCount(1);
     assert.equal(sentVerificationEmails[0].url, 'https://api.resend.com/emails');
     assert.match(sentVerificationEmails[0].body.text, /#verify=/);
     assert.doesNotMatch(sentVerificationEmails[0].body.text, /\?verify=/);
@@ -224,7 +235,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.equal(resetResponse.response.status, 200);
     assert.equal(unknownResetResponse.response.status, 200);
     assert.deepEqual(resetResponse.data, unknownResetResponse.data);
-    assert.equal(sentVerificationEmails.length, 2);
+    await waitForEmailCount(2);
     assert.equal(sentVerificationEmails[1].body.subject, 'Reset your DM Pilot password');
     assert.match(sentVerificationEmails[1].body.text, /#reset=/);
     assert.doesNotMatch(sentVerificationEmails[1].body.text, /\?reset=/);
