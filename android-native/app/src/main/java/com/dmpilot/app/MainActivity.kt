@@ -94,7 +94,7 @@ private fun PilotApp(api: DmPilotApi) {
 
             // A fresh native session has no browser selection. When exactly
             // one customer-owned account exists, selecting it is unambiguous.
-            if (status?.connected != true && accounts.size == 1) {
+            if (shouldAutoSelectSingleInstagramAccount(status?.connected == true, accounts)) {
                 api.selectAccount(accounts.single().id)
                 status = api.status()
             }
