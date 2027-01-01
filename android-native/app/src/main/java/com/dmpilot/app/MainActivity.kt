@@ -23,6 +23,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val Ink = Color(0xFF090B12)
 private val Panel = Color(0xFF111522)
@@ -51,8 +53,9 @@ private fun PilotApp(api: DmPilotApi) {
     var analytics by remember { mutableStateOf<AnalyticsSummary?>(null) }
     var instructions by remember { mutableStateOf("") }
     var automation by remember { mutableStateOf<AutomationSummary?>(null) }
+    val refreshMutex = remember { Mutex() }
 
-    suspend fun refreshData() {
+    suspend fun refreshData() = refreshMutex.withLock {
         loading = true
         error = null
         try {
@@ -203,7 +206,7 @@ private fun SettingsScreen(value: String, onValue: (String) -> Unit, automation:
     Text("Your reply instructions", color = Muted)
     Spacer(Modifier.height(8.dp))
     OutlinedTextField(value, onValue, Modifier.fillMaxWidth().heightIn(min = 170.dp), minLines = 5, maxLines = 10)
-    Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), enabled = value.isNotBlank()) { Text("Save instructions") }
+    Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), enabled = value.isNotBlank() && !loading) { Text("Save instructions") }
     Spacer(Modifier.height(18.dp))
     PanelCard {
         Text("Automation readiness", color = Color.White, fontWeight = FontWeight.SemiBold)
