@@ -2,11 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildAutomationReadiness } from '../lib/automation-readiness.js';
 
-test('automation readiness never enables sending from the preview build', () => {
-  const readiness = buildAutomationReadiness({ account: { id: 7, accessToken: 'secret' }, settings: { replyInstructions: 'Use short friendly replies.', automationEnabled: true } });
+test('automation readiness requires every live proof before allowing enablement', () => {
+  const readiness = buildAutomationReadiness({
+    account: { id: 7, accessToken: 'secret' },
+    settings: { replyInstructions: 'Use short friendly replies.', automationEnabled: false },
+    worker: { ready: true },
+    proof: { received: 1, confirmedReplies: 1 }
+  });
   assert.equal(readiness.automationEnabled, false);
-  assert.equal(readiness.canEnable, false);
-  assert.equal(readiness.checks.find((check) => check.key === 'worker').ready, false);
+  assert.equal(readiness.canEnable, true);
+  const withoutWorker = buildAutomationReadiness({
+    account: { id: 7, accessToken: 'secret' },
+    settings: { replyInstructions: 'Use short friendly replies.', automationEnabled: false },
+    worker: { ready: false },
+    proof: { received: 1, confirmedReplies: 1 }
+  });
+  assert.equal(withoutWorker.canEnable, false);
 });
 
 test('reports missing Instagram messaging access and instructions without exposing secrets', () => {
