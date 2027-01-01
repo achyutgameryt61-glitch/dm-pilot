@@ -142,7 +142,7 @@ $('forgot-password').addEventListener('click',async()=>{
  }catch{$('owner-login-error').textContent='Could not request a reset link. Please try again.';}
 });
 async function processAccountLink(){
- const params=new URLSearchParams(location.search);
+ const params=new URLSearchParams(location.hash.replace(/^#/,''));
  const verifyToken=params.get('verify');
  const resetToken=params.get('reset');
  if(verifyToken){
