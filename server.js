@@ -410,6 +410,10 @@ app.post('/api/inbox/:id/test-reply', requireSameOrigin, async (req, res) => {
       stage,
       errorName: error?.name || 'Error',
       providerStatus: error.providerStatus || null,
+      providerCode: error.providerCode || null,
+      providerMessage: error.providerMessage || null,
+      retryAfter: error.retryAfter || null,
+      providerFinishReason: error.providerFinishReason || null,
       metaCode: error.metaCode || null,
       message: String(error?.message || 'Unknown error').slice(0, 240)
     }));
