@@ -46,8 +46,8 @@ test('verification resend is offered only in customer login and calls the generi
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   const script = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(html, /id="resend-verification"/);
-  assert.match(script, /\$\('resend-verification'\)\.classList\.toggle\('hidden',owner\|\|register\|\|mode==='reset'\)/);
-  assert.match(script, /\$\('forgot-password'\)\.classList\.toggle\('hidden',owner\|\|register\|\|mode==='reset'\)/);
+  assert.match(script, /\$\('resend-verification'\)\.classList\.toggle\('hidden',owner\|\|register\|\|reset\)/);
+  assert.match(script, /\$\('forgot-password'\)\.classList\.toggle\('hidden',owner\|\|register\|\|reset\)/);
   assert.match(script, /\/api\/customer\/verification\/resend/);
   assert.match(script, /If the account is awaiting verification/);
 });
