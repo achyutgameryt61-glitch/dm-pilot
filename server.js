@@ -34,6 +34,12 @@ if (isProduction && !process.env.DATABASE_URL) {
 if (isProduction && Buffer.byteLength(process.env.SESSION_SECRET || '', 'utf8') < 32) {
   throw new Error('SESSION_SECRET must contain at least 32 bytes in production so sessions and distributed authentication limits remain stable across restarts.');
 }
+if (isProduction && !isValidAppOrigin(process.env.APP_ORIGIN, { requireHttps: true })) {
+  throw new Error('APP_ORIGIN must be a valid HTTPS origin in production.');
+}
+if (isProduction && !isValidMetaRedirectUri(process.env.META_REDIRECT_URI, process.env.APP_ORIGIN)) {
+  throw new Error('META_REDIRECT_URI must exactly match APP_ORIGIN/auth/meta/callback in production.');
+}
 if (isProduction && !/^[a-f0-9]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || '')) {
   throw new Error('TOKEN_ENCRYPTION_KEY must be a 64-character hexadecimal key in production.');
 }
