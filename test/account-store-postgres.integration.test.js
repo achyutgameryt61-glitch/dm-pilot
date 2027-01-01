@@ -329,10 +329,21 @@ test('suspending a workspace blocks an already-claimed message at final send res
       [eventKey]
     );
 
-    const claimed = await claimNextWebhookMessage(5);
-    assert.ok(claimed);
-    assert.equal(claimed.eventKey, eventKey);
-    assert.equal(claimed.account.automationEnabled, true);
+    const inboxRow = await getPool().query(
+      `SELECT id FROM webhook_inbox
+        WHERE event_key = $1 AND account_id = $2 AND tenant_id = $3`,
+      [eventKey, account.id, tenantId]
+    );
+    assert.equal(inboxRow.rowCount, 1);
+    const inboxId = inboxRow.rows[0].id;
+    // Isolate this test from the global worker queue while simulating a
+    // message already claimed and being processed.
+    await getPool().query(
+      `UPDATE webhook_inbox
+          SET status = 'processing', attempts = 1, claimed_at = NOW()
+        WHERE id = $1`,
+      [inboxId]
+    );
 
     await getPool().query(
       "UPDATE tenants SET status = 'suspended' WHERE id = $1",
@@ -340,12 +351,12 @@ test('suspending a workspace blocks an already-claimed message at final send res
     );
 
     assert.equal(
-      await markWebhookMessageSending(claimed.id, claimed.attempts),
+      await markWebhookMessageSending(inboxId, 1),
       false,
       'final reservation must reject a workspace suspended after claim'
     );
     assert.equal(
-      await completeWebhookMessage(claimed.id, { expectedAttempt: claimed.attempts }),
+      await completeWebhookMessage(inboxId, { expectedAttempt: 1 }),
       true,
       'declined reservation must release the current processing claim'
     );
