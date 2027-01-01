@@ -27,6 +27,7 @@ class DmPilotApi {
         private val jar = mutableMapOf<String, List<Cookie>>()
         override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) { jar[url.host] = cookies }
         override fun loadForRequest(url: HttpUrl): List<Cookie> = jar[url.host]?.filter { it.expiresAt > System.currentTimeMillis() } ?: emptyList()
+        fun clear() { jar.clear() }
     }
     private val client = OkHttpClient.Builder().cookieJar(cookies).connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
@@ -47,6 +48,10 @@ class DmPilotApi {
     }
 
     suspend fun login(password:String) = withContext(Dispatchers.IO) { request("/api/owner/login", "POST", JSONObject().put("password", password)) }
+    suspend fun logout() = withContext(Dispatchers.IO) {
+        request("/api/owner/logout", "POST", JSONObject())
+        cookies.clear()
+    }
     suspend fun availableAccounts() = withContext(Dispatchers.IO) {
         val arr=request("/api/accounts/available").optJSONArray("accounts") ?: JSONArray()
         (0 until arr.length()).map { i -> arr.getJSONObject(i).let { InstagramAccountOption(it.optString("id"), it.optString("username").takeIf { name -> name.isNotBlank() && name!="null" }) } }
