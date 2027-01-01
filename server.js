@@ -17,7 +17,7 @@ import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAc
 import { generateInstagramReply } from './lib/ai-reply.js';
 import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from './lib/instagram-send.js';
 import { subscribeInstagramAccountToMessages } from './lib/meta-webhooks.js';
-import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, getAccountSettings, getAccountAnalytics, getAccountInboxMessages, deactivateInstagramAccount, enqueueIncomingInstagramMessage, reserveOneOffTestReply, failWebhookMessageSend, completeWebhookMessage } from './lib/account-store.js';
+import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, getAccountSettings, getAccountAnalytics, getAccountInboxMessages, deactivateInstagramAccount, enqueueIncomingInstagramMessage, reserveOneOffTestReply, failWebhookMessageSend, completeWebhookMessage, getWorkerHeartbeat, getAccountAutomationProof } from './lib/account-store.js';
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -423,10 +423,45 @@ app.get('/api/automation/status', requireSameOrigin, async (req, res) => {
     const account = await getInstagramAccount(req.session.igAccountId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
     const settings = await getAccountSettings(account.id);
-    return res.json({ ok: true, readiness: buildAutomationReadiness({ account, settings }) });
+    const [worker, proof] = await Promise.all([getWorkerHeartbeat(45), getAccountAutomationProof(account.id)]);
+    return res.json({ ok: true, readiness: buildAutomationReadiness({ account, settings, worker, proof }) });
   } catch (error) {
     console.error('Loading automation readiness failed:', error.message);
     return res.status(503).json({ ok: false, error: 'Could not load automation readiness.' });
+  }
+});
+
+
+app.post('/api/automation/enable', requireSameOrigin, async (req, res) => {
+  if (!req.session.igAccountId) return res.status(401).json({ ok: false, error: 'Connect and select your Instagram account first.' });
+  try {
+    const account = await getInstagramAccount(req.session.igAccountId);
+    if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
+    const settings = await getAccountSettings(account.id);
+    const [worker, proof] = await Promise.all([getWorkerHeartbeat(45), getAccountAutomationProof(account.id)]);
+    const readiness = buildAutomationReadiness({ account, settings, worker, proof });
+    if (!readiness.canEnable) {
+      return res.status(409).json({ ok: false, error: 'Automation is still locked. Complete every readiness check first.', readiness });
+    }
+    await saveAccountSettings(account.id, { replyInstructions: settings.replyInstructions, automationEnabled: true });
+    return res.json({ ok: true, automationEnabled: true });
+  } catch (error) {
+    console.error('Enabling automation failed:', error.message);
+    return res.status(503).json({ ok: false, error: 'Could not safely enable automation.' });
+  }
+});
+
+app.post('/api/automation/disable', requireSameOrigin, async (req, res) => {
+  if (!req.session.igAccountId) return res.status(401).json({ ok: false, error: 'Connect and select your Instagram account first.' });
+  try {
+    const account = await getInstagramAccount(req.session.igAccountId);
+    if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
+    const settings = await getAccountSettings(account.id);
+    await saveAccountSettings(account.id, { replyInstructions: settings.replyInstructions, automationEnabled: false });
+    return res.json({ ok: true, automationEnabled: false });
+  } catch (error) {
+    console.error('Disabling automation failed:', error.message);
+    return res.status(503).json({ ok: false, error: 'Could not pause automation.' });
   }
 });
 
