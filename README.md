@@ -1,6 +1,6 @@
 # DM Pilot — Instagram AI Reply
 
-DM Pilot is an early-stage Instagram professional-account messaging app. The dashboard and backend are deployed on Render; live Instagram automation remains gated pending production webhook delivery and end-to-end reply verification.
+DM Pilot is an early-stage Instagram professional-account messaging app with a native Android client and web dashboard. The deployed Render service has not been updated with the customer-tenant draft. The customer-account and tenant-isolation work is being reviewed on an unmerged branch; it is not live production functionality. Live Instagram automation remains separately gated.
 
 ## Current backend foundation
 - Meta Unified Login authorization using a Facebook Login for Business `config_id`.
@@ -37,9 +37,10 @@ Copy `.env.example` to `.env` and configure:
 - `DATABASE_URL`: PostgreSQL connection string. TLS certificate verification is enabled by default; use `DATABASE_SSL=disable` only for a trusted local connection, or `DATABASE_SSL_REJECT_UNAUTHORIZED=false` only when a trusted hosting provider requires it.
 - `DB_POOL_MAX`: maximum simultaneous PostgreSQL connections per running process (default `5`, allowed `1`–`20`). The web server and separate worker each create their own pool, so total possible connections are the per-process limit multiplied by the number of running processes/instances. This setting never limits stored accounts, messages, or inbox history; keep the combined total within your database provider's connection allowance. Database statements are bounded to 15 seconds, and idle transactions to 30 seconds, so stuck queries cannot hold application resources indefinitely.
 - `TOKEN_ENCRYPTION_KEY`: exactly 64 hexadecimal characters (32 random bytes). Keep it secret and back it up securely; losing it makes stored tokens unreadable.
-- `SESSION_SECRET`: long random secret used to sign session cookies.
-- `APP_OWNER_PASSWORD_HASH`: required in production. Generate a salted scrypt hash with `npm run owner:hash` in a private terminal; the command masks password input. Store only the resulting hash in the hosting environment, never the password in source control. DM Pilot requires the owner password before dashboard APIs or Meta OAuth are available. Login attempts are rate-limited per server process; use one app instance per buyer installation as documented in the customer ownership plan. To change the owner password, generate a new hash and replace the environment value. To immediately invalidate all existing owner sessions after a password change or suspected compromise, also rotate `SESSION_SECRET` and restart the service.
+- `SESSION_SECRET`: long random secret (at least 32 bytes in production) used to sign server-side session cookies.
+- `APP_OWNER_PASSWORD_HASH`: required by the currently deployed single-owner/base installation and retained in the tenant draft only for the private legacy-workspace migration/claim flow. Generate a salted scrypt hash with `npm run owner:hash` in a private terminal; the command masks password input. Store only the resulting hash in the hosting environment, never the password in source control. Normal customer access in the tenant draft uses individual customer email/password accounts, not the shared owner password. Never share the legacy owner password with customers. To change it, generate a new hash and replace the environment value; rotate `SESSION_SECRET` and restart to invalidate all existing sessions.
 - `META_GRAPH_VERSION`: Graph API version supported by your Meta app, in the strict `vNN.N` format (default in code is `v27.0`); invalid values stop the server and worker at startup.
+- `RESEND_API_KEY` and `EMAIL_FROM`: server-side customer account email delivery for registration verification, verification resend, and password recovery. Configure a sender accepted by the email provider. These values are never sent to web or Android clients; customer account flows remain unavailable when required email configuration is missing.
 - `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`: private AI provider settings; never expose the key to the Android app. Provider URLs must use HTTPS (HTTP is allowed only for localhost development) and cannot include embedded credentials, query parameters, or fragments. AI calls time out after 20 seconds.
 - Unified Login uses `graph.facebook.com` with the Instagram professional account ID; it does not use Page IDs or `graph.instagram.com`.
 
@@ -56,20 +57,18 @@ Do not commit real secrets or share them in chat, screenshots, or source files.
 3. Start the server: `npm start`.
 4. Open the app over HTTPS and use the connect flow.
 
-## Important limitations
-- This branch is configured for deployment to the live Render service. Verify the latest Render deploy before relying on a change.
-- The database and secrets must be configured before OAuth can save accounts.
-- Multiple shared Instagram accounts are stored; the backend exposes an account-selection endpoint.
-- The worker is a separate process and is not started by the web server. It requires DATABASE_URL, TOKEN_ENCRYPTION_KEY, and AI_API_KEY. Do not start it until Meta webhook delivery, account-level subscription, AI generation, and real-account end-to-end behavior are verified. Automation remains false by default.
-- Meta app review / business verification and Advanced Access may be required for accounts outside app-role testers.
-- Hosting/database providers may have free-tier limits, sleep behavior, or expiration policies; verify retention before using real customer data.
+## Deployment and release limitations
+- The deployed Render service remains on the previous single-owner/base implementation. The customer-account and tenant-isolation draft has not been merged or deployed; do not onboard unrelated customers to the live service.
+- The tenant draft is intended to support one shared service with separate customer logins and private workspaces, but it is not yet approved for external customer use.
+- The database, Meta credentials, encryption key, session secret, and email-provider configuration must be set before customer accounts or OAuth can be used.
+- The worker is a separate process and is not started by the web server. It requires DATABASE_URL, TOKEN_ENCRYPTION_KEY, and AI_API_KEY. Keep it off until webhook delivery, account subscription, AI generation, send behavior, and end-to-end checks are verified. Per-account automation remains false by default.
+- Android CI can compile an unsigned Release variant when no user-owned signing keystore is configured. Unsigned CI artifacts are test-only. Stable release signing and end-to-end device verification are still required.
+- Meta App Review, Business Verification, and Advanced Access may be required before onboarding accounts outside app-role testers.
+- Hosting/database providers may have free-tier limits, sleep behavior, or expiration policies; verify retention before storing real customer data.
 
+## Customer-tenant architecture draft
 
-- **Not yet a multi-customer SaaS:** the current schema stores one shared record per Instagram account ID and does not include a separate DM Pilot user identity or account-ownership relationship. Session account selection limits what a browser session can select, but it is not a durable tenant-ownership boundary. Do not offer this branch as a shared hosted service for unrelated customers until app-user authentication, explicit account ownership, tenant-scoped queries, and cross-tenant tests are implemented. The current disconnect operation deactivates the shared Instagram-account record, so it is also not suitable for independent customer sessions sharing the same Instagram account.
-
-## Customer ownership architecture
-
-The first distribution recommendation is a separate installation, database, and set of secrets for each buyer. The current database is not a multi-customer SaaS and has no durable DM Pilot user/workspace ownership model. See [the customer ownership decision and implementation plan](docs/architecture/customer-ownership.md) before changing authentication, account ownership, or deployment architecture.
+The unmerged branch `security/tenant-account-isolation` adds customer registration and login, tenant-scoped account/inbox/settings/analytics access, email verification and password recovery, native session isolation, and cross-tenant integration tests. See [the account-isolation implementation and release gates](docs/ACCOUNT_ISOLATION.md). These changes are not live on the deployed Render service.
 
 ## Hosting health checks
 - `GET /health/live` returns HTTP 200 while the Node.js process is running.
@@ -77,7 +76,7 @@ The first distribution recommendation is a separate installation, database, and 
 - Run `npm run db:migrate` as a release step before starting the web process and the separate worker.
 
 ## Tests
-Run `npm test`. GitHub Actions also runs the Node test suite for pull requests to `main`.
+Run `npm test`. GitHub Actions runs backend regression tests with PostgreSQL for the draft/core pull-request workflow and Android unit tests, lint, Debug build, and Release compile checks when native Android files change. Always check the latest commit's workflow result; a pass on an older commit does not verify newer changes.
 
 Official Meta documentation:
 https://developers.facebook.com/docs/instagram-platform/
