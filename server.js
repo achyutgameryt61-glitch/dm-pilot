@@ -262,27 +262,30 @@ app.post('/api/customer/verification/resend', requireSameOrigin, async (req, res
   const emailKey = createHash('sha256')
     .update(normalizedEmail || 'invalid-customer-email')
     .digest('hex');
-  let limits;
+  let ipLimit;
   try {
-    limits = await Promise.all([
-      consumeCustomerAuthRateLimit({
-        scope: 'verify_email',
-        clientKey: `resend-ip:${req.ip || 'unknown'}`,
-        maxAttempts: 10
-      }),
-      consumeCustomerAuthRateLimit({
-        scope: 'verify_email',
-        clientKey: `resend-email:${emailKey}`,
-        maxAttempts: 3
-      })
-    ]);
+    ipLimit = await consumeCustomerAuthRateLimit({
+      scope: 'verify_email',
+      clientKey: `resend-ip:${req.ip || 'unknown'}`,
+      maxAttempts: 10
+    });
   } catch (error) {
     console.error('Verification resend rate limiter unavailable:', error.message);
     return res.status(503).json({ ok: false, error: 'Email verification is temporarily unavailable.' });
   }
-  if (limits.some((limit) => !limit.allowed)) {
-    return res.status(202).json(genericResponse);
+  if (!ipLimit.allowed) return res.status(202).json(genericResponse);
+  let emailLimit;
+  try {
+    emailLimit = await consumeCustomerAuthRateLimit({
+      scope: 'verify_email',
+      clientKey: `resend-email:${emailKey}`,
+      maxAttempts: 3
+    });
+  } catch (error) {
+    console.error('Verification resend email limiter unavailable:', error.message);
+    return res.status(503).json({ ok: false, error: 'Email verification is temporarily unavailable.' });
   }
+  if (!emailLimit.allowed) return res.status(202).json(genericResponse);
   try {
     const verification = await requestCustomerEmailVerification(req.body?.email);
     if (verification) {
@@ -323,27 +326,34 @@ app.post('/api/customer/password-reset/request', requireSameOrigin, async (req, 
   const emailKey = createHash('sha256')
     .update(normalizedEmail || 'invalid-customer-email')
     .digest('hex');
-  let limits;
+  let ipLimit;
   try {
-    limits = await Promise.all([
-      consumeCustomerAuthRateLimit({
-        scope: 'password_reset',
-        clientKey: `request-ip:${req.ip || 'unknown'}`,
-        maxAttempts: 5
-      }),
-      consumeCustomerAuthRateLimit({
-        scope: 'password_reset',
-        clientKey: `request-email:${emailKey}`,
-        maxAttempts: 3
-      })
-    ]);
+    ipLimit = await consumeCustomerAuthRateLimit({
+      scope: 'password_reset',
+      clientKey: `request-ip:${req.ip || 'unknown'}`,
+      maxAttempts: 5
+    });
   } catch (error) {
     console.error('Password reset rate limiter unavailable:', error.message);
     return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
   }
-  if (limits.some((limit) => !limit.allowed)) {
-    const retryAfterSeconds = Math.max(...limits.map((limit) => limit.retryAfterSeconds));
-    res.set('Retry-After', String(retryAfterSeconds));
+  if (!ipLimit.allowed) {
+    res.set('Retry-After', String(ipLimit.retryAfterSeconds));
+    return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
+  }
+  let emailLimit;
+  try {
+    emailLimit = await consumeCustomerAuthRateLimit({
+      scope: 'password_reset',
+      clientKey: `request-email:${emailKey}`,
+      maxAttempts: 3
+    });
+  } catch (error) {
+    console.error('Password reset email limiter unavailable:', error.message);
+    return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
+  }
+  if (!emailLimit.allowed) {
+    res.set('Retry-After', String(emailLimit.retryAfterSeconds));
     return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
   }
   try {
