@@ -48,6 +48,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
   const emailB = `http-b-${suffix}@example.test`;
   let userA;
   let userB;
+  let httpRegistrationUser;
   let pendingResendUser;
   let cookieA;
   let cookieB;
@@ -199,6 +200,36 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     const afterLogout = await request('/api/accounts/available', { cookie: cookieA });
     assert.equal(afterLogout.response.status, 401);
 
+    // Registering an existing and a new email must return the same response.
+    // Only the new address should result in a verification email.
+    const newRegistrationEmail = `http-register-${suffix}@example.test`;
+    const existingRegistration = await request('/api/customer/register', {
+      method: 'POST',
+      body: { email: emailA, password: 'existing-registration-password-123' }
+    });
+    const newRegistration = await request('/api/customer/register', {
+      method: 'POST',
+      body: { email: newRegistrationEmail, password: 'new-registration-password-123' }
+    });
+    assert.equal(existingRegistration.response.status, 202);
+    assert.equal(newRegistration.response.status, 202);
+    assert.deepEqual(existingRegistration.data, newRegistration.data);
+    await waitForEmailCount(1);
+    assert.equal(sentVerificationEmails[0].body.subject, 'Verify your DM Pilot account');
+    assert.match(sentVerificationEmails[0].body.text, /#verify=/);
+    const createdRegistration = await pool.query(
+      `SELECT u.id, m.tenant_id
+         FROM customer_users u
+         JOIN tenant_memberships m ON m.user_id = u.id
+        WHERE u.email_normalized = $1`,
+      [newRegistrationEmail]
+    );
+    assert.equal(createdRegistration.rowCount, 1);
+    httpRegistrationUser = {
+      userId: String(createdRegistration.rows[0].id),
+      tenantId: String(createdRegistration.rows[0].tenant_id)
+    };
+
     // A pending customer can request a fresh link, while an unknown email
     // receives the same public response and does not trigger an email.
     pendingResendUser = await registerCustomer({
@@ -217,10 +248,10 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.equal(resendResponse.response.status, 202);
     assert.equal(unknownResendResponse.response.status, 202);
     assert.deepEqual(resendResponse.data, unknownResendResponse.data);
-    await waitForEmailCount(1);
-    assert.equal(sentVerificationEmails[0].url, 'https://api.resend.com/emails');
-    assert.match(sentVerificationEmails[0].body.text, /#verify=/);
-    assert.doesNotMatch(sentVerificationEmails[0].body.text, /\?verify=/);
+    await waitForEmailCount(2);
+    assert.equal(sentVerificationEmails[1].url, 'https://api.resend.com/emails');
+    assert.match(sentVerificationEmails[1].body.text, /#verify=/);
+    assert.doesNotMatch(sentVerificationEmails[1].body.text, /\?verify=/);
 
     // Password-reset requests must be generic for both an existing account
     // and an unknown address, while only the verified account gets an email.
@@ -235,19 +266,21 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.equal(resetResponse.response.status, 200);
     assert.equal(unknownResetResponse.response.status, 200);
     assert.deepEqual(resetResponse.data, unknownResetResponse.data);
-    await waitForEmailCount(2);
-    assert.equal(sentVerificationEmails[1].body.subject, 'Reset your DM Pilot password');
-    assert.match(sentVerificationEmails[1].body.text, /#reset=/);
-    assert.doesNotMatch(sentVerificationEmails[1].body.text, /\?reset=/);
+    await waitForEmailCount(3);
+    assert.equal(sentVerificationEmails[2].body.subject, 'Reset your DM Pilot password');
+    assert.match(sentVerificationEmails[2].body.text, /#reset=/);
+    assert.doesNotMatch(sentVerificationEmails[2].body.text, /\?reset=/);
   } finally {
     if (cookieA) await request('/api/customer/logout', { method: 'POST', cookie: cookieA }).catch(() => {});
     if (cookieB) await request('/api/customer/logout', { method: 'POST', cookie: cookieB }).catch(() => {});
     await new Promise((resolve) => server.close(resolve));
     if (userA?.userId) await pool.query('DELETE FROM customer_users WHERE id = $1', [userA.userId]);
     if (userB?.userId) await pool.query('DELETE FROM customer_users WHERE id = $1', [userB.userId]);
+    if (httpRegistrationUser?.userId) await pool.query('DELETE FROM customer_users WHERE id = $1', [httpRegistrationUser.userId]);
     if (pendingResendUser?.userId) await pool.query('DELETE FROM customer_users WHERE id = $1', [pendingResendUser.userId]);
     if (userA?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [userA.tenantId]);
     if (userB?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [userB.tenantId]);
+    if (httpRegistrationUser?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [httpRegistrationUser.tenantId]);
     if (pendingResendUser?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [pendingResendUser.tenantId]);
     globalThis.fetch = originalFetch;
     if (previousEmailEnv.appOrigin === undefined) delete process.env.APP_ORIGIN; else process.env.APP_ORIGIN = previousEmailEnv.appOrigin;
