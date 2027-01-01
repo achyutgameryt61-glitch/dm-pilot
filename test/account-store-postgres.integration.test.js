@@ -115,6 +115,12 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
     assert.equal(await completeWebhookMessage(staleClaim.id, {
       expectedAttempt: staleClaim.attempts
     }), false);
+    // This deliberately simulated stale lease must not block later scenarios.
+    // Production recovery returns it to pending after the lease timeout.
+    await getPool().query(
+      "UPDATE webhook_inbox SET status = 'failed', claimed_at = NULL WHERE id = $1",
+      [staleClaim.id]
+    );
 
     // Turning automation off while an item is processing must block the
     // final send reservation in the database, not just in worker memory.
