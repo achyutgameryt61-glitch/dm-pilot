@@ -13,6 +13,8 @@ import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -196,6 +199,7 @@ private fun LoginScreen(
     val ownerMode = mode == "owner"
     val registerMode = mode == "register"
     val resetMode = mode == "reset"
+    var passwordVisible by remember(mode) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().background(Ink).windowInsetsPadding(WindowInsets.safeDrawing).padding(26.dp),
         verticalArrangement = Arrangement.Center
@@ -221,7 +225,16 @@ private fun LoginScreen(
             modifier = Modifier.fillMaxWidth(),
             label = { Text(if(ownerMode) "Owner password" else "Password") },
             singleLine = true,
-            visualTransformation = PasswordVisualTransformation()
+            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    Icon(
+                        imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                        tint = Muted
+                    )
+                }
+            }
         )
         error?.let { Text(it, color = if ((registerMode && it.startsWith("If this email")) || (resetMode && it.startsWith("If the account"))) Color(0xFF72D6A0) else Color(0xFFFF8B8B), modifier = Modifier.padding(top = 8.dp)) }
         Spacer(Modifier.height(14.dp))
