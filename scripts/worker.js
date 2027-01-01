@@ -8,6 +8,7 @@ import {
   markWebhookMessageSending,
   failWebhookMessageSend,
   expireUncertainWebhookSends,
+  recordWorkerHeartbeat,
   closePool
 } from '../lib/account-store.js';
 import { generateInstagramReply } from '../lib/ai-reply.js';
@@ -28,6 +29,7 @@ const RECOVERY_SWEEP_INTERVAL_MS = 60_000;
 let lastRecoverySweepAt = 0;
 let stopping = false;
 let busy = false;
+let lastHeartbeatAt = 0;
 
 async function processOne() {
   const item = await claimNextWebhookMessage(maxAttempts);
@@ -78,6 +80,10 @@ async function loop() {
   busy = true;
   try {
     const now = Date.now();
+    if (now - lastHeartbeatAt >= 15_000) {
+      await recordWorkerHeartbeat();
+      lastHeartbeatAt = Date.now();
+    }
     if (isRecoverySweepDue(now, lastRecoverySweepAt, RECOVERY_SWEEP_INTERVAL_MS)) {
       await expireUncertainWebhookSends();
       lastRecoverySweepAt = Date.now();
