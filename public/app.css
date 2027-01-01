@@ -13,3 +13,7 @@ button,a{font:inherit}button{cursor:pointer}.shell{width:min(100%,760px);margin:
 
 .message-time{margin-top:9px}
 .test-reply{margin-top:12px}
+
+.auth-mode-switch{margin-top:10px}
+.auth-text-button{display:block;margin:13px auto 0;border:0;background:transparent;color:#a78bfa;font-size:12px;padding:5px}
+#customer-email,#customer-password,#customer-workspace,#owner-password{display:block}
