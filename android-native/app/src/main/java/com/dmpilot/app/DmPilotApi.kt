@@ -1,8 +1,5 @@
 package com.dmpilot.app
 
-import okhttp3.Cookie
-import okhttp3.CookieJar
-import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -11,7 +8,6 @@ import org.json.JSONObject
 import org.json.JSONArray
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -24,24 +20,7 @@ data class AutomationSummary(val enabled:Boolean, val canEnable:Boolean, val sum
 
 class DmPilotApi {
     private val base = BuildConfig.API_BASE_URL.trimEnd('/')
-    private val cookies = object : CookieJar {
-        private val jar = ConcurrentHashMap<String, List<Cookie>>()
-        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) = synchronized(jar) {
-            val now = System.currentTimeMillis()
-            val merged = (jar[url.host].orEmpty().filter { it.expiresAt > now } + cookies)
-                .associateBy { Triple(it.name, it.domain, it.path) }
-                .values
-                .filter { it.expiresAt > now }
-            jar[url.host] = merged
-        }
-        override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(jar) {
-            val now = System.currentTimeMillis()
-            val valid = jar[url.host].orEmpty().filter { it.expiresAt > now && it.matches(url) }
-            jar[url.host] = valid
-            valid
-        }
-        fun clear() = synchronized(jar) { jar.clear() }
-    }
+    private val cookies = PrivateSessionCookieJar()
     private val client = OkHttpClient.Builder().cookieJar(cookies).connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
