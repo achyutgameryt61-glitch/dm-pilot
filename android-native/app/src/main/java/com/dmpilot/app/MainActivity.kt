@@ -101,6 +101,10 @@ private fun PilotApp(api: DmPilotApi) {
                             val result = api.registerCustomer(email.trim(), password)
                             error = result.optString("message", "Check your email to verify your account.")
                         }
+                        "reset" -> {
+                            val result = api.requestPasswordReset(email.trim())
+                            error = result.optString("message", "If the account exists, a password reset link will be sent.")
+                        }
                         "owner" -> {
                             api.loginOwner(password)
                             loggedIn = true
@@ -191,14 +195,15 @@ private fun LoginScreen(
 ) {
     val ownerMode = mode == "owner"
     val registerMode = mode == "register"
+    val resetMode = mode == "reset"
     Column(
         Modifier.fillMaxSize().background(Ink).windowInsetsPadding(WindowInsets.safeDrawing).padding(26.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Text("DM PILOT", color = Violet, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
         Spacer(Modifier.height(10.dp))
-        Text(if(ownerMode) "Owner access" else if(registerMode) "Create your workspace." else "Your DMs. Under control.", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text(if(ownerMode) "Existing private installation login" else "Private customer sign-in", color = Muted)
+        Text(if(ownerMode) "Owner access" else if(registerMode) "Create your workspace." else if(resetMode) "Reset your password." else "Your DMs. Under control.", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(if(ownerMode) "Existing private installation login" else if(resetMode) "We'll email a one-time reset link." else "Private customer sign-in", color = Muted)
         Spacer(Modifier.height(24.dp))
         if (!ownerMode) {
             OutlinedTextField(
@@ -210,7 +215,7 @@ private fun LoginScreen(
             )
             Spacer(Modifier.height(10.dp))
         }
-        OutlinedTextField(
+        if (!resetMode) OutlinedTextField(
             value = password,
             onValueChange = onPassword,
             modifier = Modifier.fillMaxWidth(),
@@ -222,14 +227,19 @@ private fun LoginScreen(
         Spacer(Modifier.height(14.dp))
         Button(
             onClick = { onSubmit(mode) },
-            enabled = !loading && password.length >= 12 && (ownerMode || email.contains("@")),
+            enabled = !loading && (if (resetMode) email.contains("@") else password.length >= 12 && (ownerMode || email.contains("@"))),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(if(loading) "Please wait…" else if(ownerMode) "Unlock dashboard" else if(registerMode) "Create account" else "Sign in")
+            Text(if(loading) "Please wait…" else if(ownerMode) "Unlock dashboard" else if(registerMode) "Create account" else if(resetMode) "Send reset link" else "Sign in")
         }
         if (!ownerMode) {
-            TextButton(onClick = { onMode(if(registerMode) "customer" else "register") }, modifier = Modifier.fillMaxWidth()) {
-                Text(if(registerMode) "Already have an account? Sign in" else "Create a customer account")
+            if (!registerMode && !resetMode) {
+                TextButton(onClick = { onMode("reset") }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Forgot password?")
+                }
+            }
+            TextButton(onClick = { onMode(if(registerMode || resetMode) "customer" else "register") }, modifier = Modifier.fillMaxWidth()) {
+                Text(if(registerMode || resetMode) "Back to sign in" else "Create a customer account")
             }
         }
         TextButton(onClick = { onMode(if(ownerMode) "customer" else "owner") }, modifier = Modifier.fillMaxWidth()) {
