@@ -96,7 +96,10 @@ async function loop() {
       lastHeartbeatAt = Date.now();
     }
     if (isRecoverySweepDue(now, lastRecoverySweepAt, RECOVERY_SWEEP_INTERVAL_MS)) {
-      await expireUncertainWebhookSends();
+      const recovery = await expireUncertainWebhookSends(maxAttempts);
+      if (recovery.recovered_processing || recovery.failed_processing || recovery.uncertain_sends) {
+        console.info('Inbox recovery sweep:', JSON.stringify(recovery));
+      }
       lastRecoverySweepAt = Date.now();
     }
     const worked = await processOne();
