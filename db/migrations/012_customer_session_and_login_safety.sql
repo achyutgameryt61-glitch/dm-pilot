@@ -1,0 +1,6 @@
+ALTER TABLE customer_users
+  ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE customer_users
+  ADD COLUMN IF NOT EXISTS failed_login_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE customer_users
+  ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;
