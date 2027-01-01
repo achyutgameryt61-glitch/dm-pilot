@@ -461,7 +461,7 @@ app.get('/api/analytics', requireSameOrigin, async (req, res) => {
     return res.status(401).json({ ok: false, error: 'Connect and select an Instagram account first.' });
   }
   try {
-    const account = await getInstagramAccount(req.session.igAccountId);
+    const account = await getTenantInstagramAccount(req.session.igAccountId, req.auth.tenantId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
     const analytics = await getTenantAccountAnalytics(account.id, req.auth.tenantId);
     return res.json({ ok: true, analytics });
@@ -497,7 +497,7 @@ app.post('/api/inbox/:id/test-reply', requireSameOrigin, limitAiActions, async (
   let reserved;
   let stage = 'account_lookup';
   try {
-    const account = await getInstagramAccount(req.session.igAccountId);
+    const account = await getTenantInstagramAccount(req.session.igAccountId, req.auth.tenantId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
     if (!account.accessToken) return res.status(409).json({ ok: false, error: 'Reconnect Instagram before testing message sending.' });
     stage = 'reserve_message';
@@ -547,9 +547,9 @@ app.post('/api/inbox/:id/test-reply', requireSameOrigin, limitAiActions, async (
 app.get('/api/automation/status', requireSameOrigin, async (req, res) => {
   if (!req.session.igAccountId) return res.status(401).json({ ok: false, error: 'Connect and select an Instagram account first.' });
   try {
-    const account = await getInstagramAccount(req.session.igAccountId);
+    const account = await getTenantInstagramAccount(req.session.igAccountId, req.auth.tenantId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
-    const settings = await getAccountSettings(account.id);
+    const settings = await getTenantAccountSettings(account.id, req.auth.tenantId);
     const [worker, proof] = await Promise.all([getWorkerHeartbeat(45), getTenantAccountAutomationProof(account.id, req.auth.tenantId)]);
     return res.json({ ok: true, readiness: buildAutomationReadiness({ account, settings, worker, proof }) });
   } catch (error) {
@@ -562,10 +562,10 @@ app.get('/api/automation/status', requireSameOrigin, async (req, res) => {
 app.post('/api/automation/enable', requireSameOrigin, async (req, res) => {
   if (!req.session.igAccountId) return res.status(401).json({ ok: false, error: 'Connect and select your Instagram account first.' });
   try {
-    const account = await getInstagramAccount(req.session.igAccountId);
+    const account = await getTenantInstagramAccount(req.session.igAccountId, req.auth.tenantId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
-    const settings = await getAccountSettings(account.id);
-    const [worker, proof] = await Promise.all([getWorkerHeartbeat(45), getAccountAutomationProof(account.id)]);
+    const settings = await getTenantAccountSettings(account.id, req.auth.tenantId);
+    const [worker, proof] = await Promise.all([getWorkerHeartbeat(45), getTenantAccountAutomationProof(account.id, req.auth.tenantId)]);
     const readiness = buildAutomationReadiness({ account, settings, worker, proof });
     if (!readiness.canEnable) {
       return res.status(409).json({ ok: false, error: 'Automation is still locked. Complete every readiness check first.', readiness });
@@ -581,9 +581,9 @@ app.post('/api/automation/enable', requireSameOrigin, async (req, res) => {
 app.post('/api/automation/disable', requireSameOrigin, async (req, res) => {
   if (!req.session.igAccountId) return res.status(401).json({ ok: false, error: 'Connect and select your Instagram account first.' });
   try {
-    const account = await getInstagramAccount(req.session.igAccountId);
+    const account = await getTenantInstagramAccount(req.session.igAccountId, req.auth.tenantId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
-    const settings = await getAccountSettings(account.id);
+    const settings = await getTenantAccountSettings(account.id, req.auth.tenantId);
     await saveTenantAccountSettings(account.id, req.auth.tenantId, { replyInstructions: settings.replyInstructions, automationEnabled: false });
     return res.json({ ok: true, automationEnabled: false });
   } catch (error) {
@@ -597,9 +597,9 @@ app.get('/api/instructions', requireSameOrigin, async (req, res) => {
     return res.status(401).json({ ok: false, error: 'Connect and select an Instagram account first.' });
   }
   try {
-    const account = await getInstagramAccount(req.session.igAccountId);
+    const account = await getTenantInstagramAccount(req.session.igAccountId, req.auth.tenantId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
-    const settings = await getAccountSettings(account.id);
+    const settings = await getTenantAccountSettings(account.id, req.auth.tenantId);
     return res.json({
       ok: true,
       instructions: settings.replyInstructions,
@@ -615,7 +615,7 @@ app.get('/api/instructions', requireSameOrigin, async (req, res) => {
 app.post('/api/instructions', requireSameOrigin, async (req, res) => {
   if (!req.session.igAccountId) return res.status(401).json({ ok: false, error: 'Connect and select an Instagram account first.' });
   try {
-    const account = await getInstagramAccount(req.session.igAccountId);
+    const account = await getTenantInstagramAccount(req.session.igAccountId, req.auth.tenantId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
     const value = String(req.body.instructions || '').slice(0, 6000);
     await saveTenantAccountSettings(account.id, req.auth.tenantId, { replyInstructions: value, automationEnabled: false });
