@@ -4,18 +4,22 @@ Real Kotlin + Jetpack Compose Android application; not a WebView wrapper.
 
 - Minimum Android 8.0 (API 26).
 - HTTPS-only API transport; no Instagram or AI secrets are embedded in the APK.
-- Owner authentication uses the existing server-side password login and an in-memory session cookie; sign-out revokes the server session and clears the local cookie.
-- Instagram OAuth is completed through the existing secure web dashboard. The native owner session can then discover, select, and switch between active accounts from the single-installation database; it never receives or stores the Meta access token.
+- Customer sign-in and registration use a separate DM Pilot email/password identity. Registration requires email verification; password recovery uses a one-time email link.
+- The legacy installation-owner login remains available only for the private migration/claim flow; it is not the normal customer login.
+- Sessions use an in-memory cookie jar scoped to the configured API host. Logout clears the local cookie even if the network request fails. Sessions are not persisted between app launches in this first iteration.
+- Instagram OAuth is completed through the secure web dashboard. The native app only discovers, selects, and switches between Instagram accounts belonging to the authenticated customer workspace; it never receives or stores Meta access tokens.
 - Automation can be enabled only after server-side readiness checks pass and a confirmation dialog is accepted; pausing is also available. The app never enables automation automatically.
-- Session cookie is not persisted between app launches in this first iteration.
 
 ## Build
+
 Open this directory as an Android Gradle project, or use the native Android GitHub Actions workflow. The API origin defaults to the current DM Pilot service and can be changed with `-PDM_PILOT_API_BASE_URL=https://your-service.example`.
 
 ## Before release
-- Persist the owner session only using Android Keystore-backed encryption, with expiry and logout/revocation behavior.
+
+- Verify the customer email sender/domain and test real registration, verification, password recovery, and logout flows.
+- Persist sessions only using Android Keystore-backed encryption, with expiry and server-side revocation behavior; otherwise retain the current re-login-on-launch behavior.
 - Add complete account-connection guidance and recoverable empty/error states.
 - Verify inbox pagination and all API response mappings against the deployed backend.
-- Device-test login, account selection, inbox, analytics, settings, process death and network failure.
+- Device-test customer login, workspace/account isolation, account switching, inbox, analytics, settings, process death, and network failure.
 - Verify native automation enable/pause against the same end-to-end safety gates and manual test protocol before release.
-- Add production signing and secure key backup; debug APKs are test-only.
+- Configure stable production signing and secure key backup; unsigned or debug-signed CI artifacts are test-only.
