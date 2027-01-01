@@ -136,6 +136,7 @@ function setAuthMode(mode){
  $('customer-mode-switch').textContent=register?'Already have an account? Sign in':'Create a customer account';
  $('customer-mode-switch').classList.toggle('hidden',owner);
  $('forgot-password').classList.toggle('hidden',owner||register);
+ $('resend-verification').classList.toggle('hidden',owner||register);
  $('legacy-owner-switch').textContent=owner?'Back to customer login':'Existing installation owner? Use owner login';
  $('owner-login-error').textContent='';
 }
@@ -163,6 +164,18 @@ $('customer-login-form').addEventListener('submit',async event=>{
   clearLoginPasswords();broadcastAuthChange();window.location.reload();
  }catch(err){error.textContent=err.message==='Failed to fetch'?'Could not reach DM Pilot. Check your connection.':err.message;}
  finally{button.disabled=false;button.textContent=authMode==='owner'?'Unlock dashboard':authMode==='register'?'Create account':'Sign in';}
+});
+$('resend-verification').addEventListener('click',async()=>{
+ const email=$('customer-email').value.trim();
+ if(!email){$('owner-login-error').textContent='Enter your email address first.';return;}
+ try{
+  const response=await fetch('/api/customer/verification/resend',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Could not resend verification email.');
+  $('owner-login-error').textContent=data.message||'If the account is awaiting verification, a new link will be sent.';
+ }catch(error){
+  $('owner-login-error').textContent=error.message==='Failed to fetch'?'Could not reach DM Pilot. Please try again.':error.message;
+ }
 });
 $('forgot-password').addEventListener('click',async()=>{
  const email=$('customer-email').value.trim();
