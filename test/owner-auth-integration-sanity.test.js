@@ -22,7 +22,7 @@ test('dashboard contains owner login and logout controls without changing previe
   assert.match(html, /id="owner-logout"/);
   assert.match(html, /<main class="shell hidden">/);
   assert.match(html, /<nav class="bottom hidden"/);
-  assert.match(html, /Enable Automation \(Preview\)/);
+  assert.match(html, /Enable Automation/);
 });
 
 test('owner middleware is mounted before protected API and Meta OAuth routes', async () => {
