@@ -210,6 +210,24 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.equal(sentVerificationEmails[0].url, 'https://api.resend.com/emails');
     assert.match(sentVerificationEmails[0].body.text, /#verify=/);
     assert.doesNotMatch(sentVerificationEmails[0].body.text, /\?verify=/);
+
+    // Password-reset requests must be generic for both an existing account
+    // and an unknown address, while only the verified account gets an email.
+    const resetResponse = await request('/api/customer/password-reset/request', {
+      method: 'POST',
+      body: { email: emailA }
+    });
+    const unknownResetResponse = await request('/api/customer/password-reset/request', {
+      method: 'POST',
+      body: { email: `unknown-reset-${suffix}@example.test` }
+    });
+    assert.equal(resetResponse.response.status, 200);
+    assert.equal(unknownResetResponse.response.status, 200);
+    assert.deepEqual(resetResponse.data, unknownResetResponse.data);
+    assert.equal(sentVerificationEmails.length, 2);
+    assert.equal(sentVerificationEmails[1].body.subject, 'Reset your DM Pilot password');
+    assert.match(sentVerificationEmails[1].body.text, /#reset=/);
+    assert.doesNotMatch(sentVerificationEmails[1].body.text, /\?reset=/);
   } finally {
     if (cookieA) await request('/api/customer/logout', { method: 'POST', cookie: cookieA }).catch(() => {});
     if (cookieB) await request('/api/customer/logout', { method: 'POST', cookie: cookieB }).catch(() => {});
