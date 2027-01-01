@@ -7,6 +7,11 @@ test('dashboard loads JavaScript externally for the strict script-src policy', a
   assert.match(html, /<script\s+src=["']\/app\.js["']\s+defer><\/script>/i);
   assert.doesNotMatch(html, /<script\b(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/i);
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i);
+  assert.match(html, /<link rel="stylesheet" href="\/app\.css">/i);
+  assert.doesNotMatch(html, /<style\b/i);
+  assert.doesNotMatch(html, /\sstyle=/i);
   const appJs = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(appJs, /initializeOwnerAccess\(\)/);
+  const css = await readFile(new URL('../public/app.css', import.meta.url), 'utf8');
+  assert.ok(css.length > 1000);
 });
