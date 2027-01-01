@@ -19,7 +19,7 @@ import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from './lib/in
 import { subscribeInstagramAccountToMessages } from './lib/meta-webhooks.js';
 import { getPool, enqueueIncomingInstagramMessage, failWebhookMessageSend, completeWebhookMessage, getWorkerHeartbeat } from './lib/account-store.js';
 import { registerCustomer, verifyCustomerEmail, authenticateCustomer, getCustomerSessionIdentity, requestCustomerPasswordReset, resetCustomerPassword, deletePendingCustomerRegistration, consumeCustomerAuthRateLimit } from './lib/customer-accounts.js';
-import { sendCustomerVerificationEmail, sendCustomerPasswordResetEmail } from './lib/customer-email.js';
+import { isCustomerEmailDeliveryConfigured, sendCustomerVerificationEmail, sendCustomerPasswordResetEmail } from './lib/customer-email.js';
 import { listTenantInstagramAccounts, getTenantInstagramAccount, saveTenantInstagramAccount, deactivateTenantInstagramAccount, getTenantAccountSettings, saveTenantAccountSettings, getTenantAccountAnalytics, getTenantInboxMessages, reserveTenantTestReply, getTenantAccountAutomationProof } from './lib/tenant-account-store.js';
 
 const app = express();
@@ -179,6 +179,7 @@ app.get('/api/customer/status', requireSameOrigin, async (req, res) => {
 });
 app.post('/api/customer/register', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
+  if (!isCustomerEmailDeliveryConfigured()) return res.status(503).json({ ok: false, error: 'Customer account registration is temporarily unavailable.' });
   let attempt;
   try { attempt = await consumeCustomerAuthRateLimit({ scope: 'register', clientKey: req.ip || 'unknown', maxAttempts: 5 }); }
   catch (error) { console.error('Customer registration rate limiter unavailable:', error.message); return res.status(503).json({ ok: false, error: 'Registration is temporarily unavailable.' }); }
@@ -198,6 +199,7 @@ app.post('/api/customer/register', requireSameOrigin, async (req, res) => {
 });
 app.post('/api/customer/claim-legacy', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
+  if (!isCustomerEmailDeliveryConfigured()) return res.status(503).json({ ok: false, error: 'Personal login setup is temporarily unavailable.' });
   if (req.session.ownerAuthenticated !== true) {
     return res.status(403).json({ ok: false, error: 'Sign in with the existing installation owner login before claiming this workspace.' });
   }
@@ -264,6 +266,7 @@ app.post('/api/customer/logout', requireSameOrigin, (req, res) => {
 });
 app.post('/api/customer/password-reset/request', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
+  if (!isCustomerEmailDeliveryConfigured()) return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
   let attempt;
   try { attempt = await consumeCustomerAuthRateLimit({ scope: 'password_reset', clientKey: req.ip || 'unknown', maxAttempts: 5 }); }
   catch (error) { console.error('Password reset rate limiter unavailable:', error.message); return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' }); }
