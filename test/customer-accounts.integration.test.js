@@ -30,7 +30,7 @@ test('database-backed customer auth rate limits are atomic and shared across app
     // Simulate the original fixed window expiring while the explicit lockout
     // is still active. The blocked state must survive that rollover.
     const keyHash = createHmac('sha256', process.env.SESSION_SECRET)
-      .update('login\\0' + clientKey)
+      .update('login' + String.fromCharCode(0) + clientKey)
       .digest('hex');
     await getPool().query(
       `UPDATE customer_auth_rate_limits
