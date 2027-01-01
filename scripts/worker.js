@@ -30,6 +30,16 @@ let lastRecoverySweepAt = 0;
 let stopping = false;
 let busy = false;
 let lastHeartbeatAt = 0;
+const aiMinIntervalMs = readBoundedInteger(process.env.AI_MIN_REQUEST_INTERVAL_MS, {
+  fallback: 4000, min: 1000, max: 60000, name: 'AI_MIN_REQUEST_INTERVAL_MS'
+});
+let lastAiRequestAt = 0;
+
+async function waitForAiRequestSlot() {
+  const waitMs = Math.max(0, aiMinIntervalMs - (Date.now() - lastAiRequestAt));
+  if (waitMs) await new Promise((resolve) => setTimeout(resolve, waitMs));
+  lastAiRequestAt = Date.now();
+}
 
 async function processOne() {
   const item = await claimNextWebhookMessage(maxAttempts);
@@ -45,6 +55,7 @@ async function processOne() {
   }
   let reply;
   try {
+    await waitForAiRequestSlot();
     reply = await generateInstagramReply({ incomingText: item.messageText, replyInstructions: item.account.replyInstructions });
   } catch (error) {
     const result = await retryWebhookMessage(item.id, item.attempts, error, maxAttempts);
