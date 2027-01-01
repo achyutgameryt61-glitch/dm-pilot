@@ -17,7 +17,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Verify project ZIP
         run: |
@@ -33,6 +33,8 @@ jobs:
       - name: Install approved dashboard UI
         run: |
           cp public/index.html build-source/android/app/src/main/assets/index.html
+          cp public/app.js build-source/android/app/src/main/assets/app.js
+          cp public/app.css build-source/android/app/src/main/assets/app.css
 
       - name: Fix splash background resource
         run: |
