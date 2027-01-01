@@ -72,8 +72,9 @@ test('bounds incoming DM and account instructions before sending them to the AI 
     incomingText: 'x'.repeat(4500),
     replyInstructions: 'y'.repeat(6500)
   });
-  assert.equal(messages[1].content.length, 'Account owner\'s reply instructions (follow when safe and relevant):\n'.length + 6000);
-  assert.equal(messages[2].content.length, 4000);
+  assert.ok(messages[0].content.includes('y'.repeat(6000)));
+  assert.equal(messages[0].content.includes('y'.repeat(6001)), false);
+  assert.equal(messages[1].content.length, 4000);
 });
 
 test('requires secure AI provider endpoints and rejects embedded credentials', () => {
