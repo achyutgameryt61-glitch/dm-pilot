@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readBoundedInteger, isRecoverySweepDue, getRetryDelaySeconds } from '../lib/worker-config.js';
+import { readBoundedInteger, isRecoverySweepDue, getRetryDelaySeconds, isRetryableAiError } from '../lib/worker-config.js';
 
 test('uses defaults when worker settings are absent', () => {
   assert.equal(readBoundedInteger(undefined, { fallback: 3000, min: 1000, max: 60000, name: 'WORKER_POLL_MS' }), 3000);
