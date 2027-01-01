@@ -186,8 +186,13 @@ app.post('/api/customer/register', requireSameOrigin, async (req, res) => {
   try {
     const created = await registerCustomer({ email: req.body?.email, password: req.body?.password, workspaceName: req.body?.workspaceName });
     if (created.created) {
-      try { await sendCustomerVerificationEmail({ email: String(req.body.email).trim(), token: created.verificationToken }); }
-      catch (mailError) { await deletePendingCustomerRegistration(created.userId).catch(() => {}); console.error('Customer verification email could not be delivered:', mailError.message); }
+      // Do not make the generic registration response wait on the mail provider.
+      // Delivery failures still remove the unusable pending registration.
+      void sendCustomerVerificationEmail({ email: String(req.body.email).trim(), token: created.verificationToken })
+        .catch(async (mailError) => {
+          await deletePendingCustomerRegistration(created.userId).catch(() => {});
+          console.error('Customer verification email could not be delivered:', mailError.message);
+        });
     }
     return res.status(202).json({ ok: true, message: 'If this email can be registered, a verification link will be sent.' });
   } catch (error) {
@@ -217,12 +222,12 @@ app.post('/api/customer/claim-legacy', requireSameOrigin, async (req, res) => {
       claimLegacyTenantId: String(legacy.rows[0].id)
     });
     if (created.created) {
-      try {
-        await sendCustomerVerificationEmail({ email: String(req.body.email).trim(), token: created.verificationToken });
-      } catch (mailError) {
-        await deletePendingCustomerRegistration(created.userId).catch(() => {});
-        console.error('Legacy workspace claim email could not be delivered:', mailError.message);
-      }
+      // Keep the response generic and independent of provider latency.
+      void sendCustomerVerificationEmail({ email: String(req.body.email).trim(), token: created.verificationToken })
+        .catch(async (mailError) => {
+          await deletePendingCustomerRegistration(created.userId).catch(() => {});
+          console.error('Legacy workspace claim email could not be delivered:', mailError.message);
+        });
     }
     return res.status(202).json({ ok: true, message: 'If this email can be linked, a verification link will be sent. Verify it, then sign in with your personal customer login.' });
   } catch (error) {
@@ -275,7 +280,11 @@ app.post('/api/customer/password-reset/request', requireSameOrigin, async (req, 
   }
   try {
     const reset = await requestCustomerPasswordReset(req.body?.email);
-    if (reset) { try { await sendCustomerPasswordResetEmail(reset); } catch (mailError) { console.error('Customer password reset email could not be delivered:', mailError.message); } }
+    // Avoid exposing account existence through mail-provider response timing.
+    if (reset) {
+      void sendCustomerPasswordResetEmail(reset)
+        .catch((mailError) => console.error('Customer password reset email could not be delivered:', mailError.message));
+    }
   } catch (error) { console.error('Password reset request failed:', error.message); }
   return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
 });
