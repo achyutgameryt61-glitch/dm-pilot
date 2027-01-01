@@ -21,7 +21,7 @@ import { getPool, enqueueIncomingInstagramMessage, failWebhookMessageSend, compl
 import { registerCustomer, verifyCustomerEmail, authenticateCustomer, getCustomerSessionIdentity, requestCustomerPasswordReset, resetCustomerPassword, deletePendingCustomerRegistration, requestCustomerEmailVerification, consumeCustomerAuthRateLimit } from './lib/customer-accounts.js';
 import { normalizeCustomerEmail, validateCustomerPassword } from './lib/customer-auth.js';
 import { isCustomerEmailDeliveryConfigured, sendCustomerVerificationEmail, sendCustomerPasswordResetEmail } from './lib/customer-email.js';
-import { listTenantInstagramAccounts, getTenantInstagramAccount, saveTenantInstagramAccount, deactivateTenantInstagramAccount, getTenantAccountSettings, saveTenantAccountSettings, getTenantAccountAnalytics, getTenantInboxMessages, reserveTenantTestReply, getTenantAccountAutomationProof } from './lib/tenant-account-store.js';
+import { listTenantInstagramAccounts, getTenantInstagramAccount, saveTenantInstagramAccount, deactivateTenantInstagramAccount, getTenantAccountSettings, saveTenantAccountSettings, getTenantAccountAnalytics, getTenantInboxMessages, reserveTenantTestReply, canSendTenantTestReply, getTenantAccountAutomationProof } from './lib/tenant-account-store.js';
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -708,6 +708,21 @@ app.post('/api/inbox/:id/test-reply', requireSameOrigin, limitAiActions, async (
       incomingText: reserved.messageText,
       replyInstructions: settings.replyInstructions
     });
+
+    // The one-time path must recheck the Instagram reply window and workspace
+    // ownership after AI generation, immediately before calling Meta.
+    if (!isWithinInstagramReplyWindow(reserved.timestamp)) {
+      await completeWebhookMessage(reserved.id, { expectedAttempt: reserved.attempts });
+      return res.status(409).json({ ok: false, error: 'The Instagram reply window expired while generating the reply. No message was sent.' });
+    }
+    const stillAuthorizedToSend = await canSendTenantTestReply(
+      reserved.id, account.id, req.auth.tenantId, reserved.attempts
+    );
+    if (!stillAuthorizedToSend) {
+      await completeWebhookMessage(reserved.id, { expectedAttempt: reserved.attempts });
+      return res.status(409).json({ ok: false, error: 'The Instagram account or workspace is no longer active. No message was sent.' });
+    }
+
     stage = 'instagram_send_api';
     const sent = await sendInstagramTextMessage({
       instagramUserId: account.instagramUserId,
