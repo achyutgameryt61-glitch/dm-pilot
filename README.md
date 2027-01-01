@@ -1,6 +1,6 @@
 # DM Pilot — Instagram AI Reply
 
-DM Pilot is an early-stage Instagram professional-account messaging app. The dashboard is preserved while the backend is being built and validated.
+DM Pilot is an early-stage Instagram professional-account messaging app. The dashboard and backend are deployed on Render; live Instagram automation remains gated pending production webhook delivery and end-to-end reply verification.
 
 ## Current backend foundation
 - Meta Unified Login authorization using a Facebook Login for Business `config_id`.
@@ -57,10 +57,10 @@ Do not commit real secrets or share them in chat, screenshots, or source files.
 4. Open the app over HTTPS and use the connect flow.
 
 ## Important limitations
-- This branch is under development and is not deployed to the live Render service.
+- This branch is configured for deployment to the live Render service. Verify the latest Render deploy before relying on a change.
 - The database and secrets must be configured before OAuth can save accounts.
 - Multiple shared Instagram accounts are stored; the backend exposes an account-selection endpoint.
-- The worker is a separate process and is not started by the web server. Do not deploy/start it until Unified Login permissions, Instagram account discovery, account-level webhook subscription, and real-account end-to-end behavior are verified. Automation remains false by default.
+- The worker is a separate process and is not started by the web server. It requires DATABASE_URL, TOKEN_ENCRYPTION_KEY, and AI_API_KEY. Do not start it until Meta webhook delivery, account-level subscription, AI generation, and real-account end-to-end behavior are verified. Automation remains false by default.
 - Meta app review / business verification and Advanced Access may be required for accounts outside app-role testers.
 - Hosting/database providers may have free-tier limits, sleep behavior, or expiration policies; verify retention before using real customer data.
 
