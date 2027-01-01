@@ -103,7 +103,7 @@ function requireSameOrigin(req, res, next) {
   next();
 }
 
-const ownerPasswordHash = process.env.APP_OWNER_PASSWORD_HASH || '';
+const ownerPasswordHash = process.env.LEGACY_OWNER_LOGIN === 'false' ? '' : (process.env.APP_OWNER_PASSWORD_HASH || '');
 const loginLimiter = createLoginAttemptLimiter();
 const aiActionLimiter = createLoginAttemptLimiter({
   windowMs: 60 * 1000,
@@ -297,14 +297,26 @@ app.post('/api/owner/logout', requireSameOrigin, (req, res) => {
 });
 
 app.get('/api/status', async (req, res) => {
-  res.json({
-    connected: Boolean(req.session.igAccountId),
-    username: req.session.igUsername || null,
-    accountId: req.session.igAccountId || null,
-    accounts: req.session.igAccounts || [],
-    requiresAccountSelection: Boolean((req.session.igAccounts || []).length > 1 && !req.session.igAccountId),
-    configured: configMissing().length === 0,
-  });
+  try {
+    const accounts = await listTenantInstagramAccounts(req.auth.tenantId);
+    const selected = accounts.find((account) => account.id === req.session.igAccountId) || null;
+    if (!selected) {
+      req.session.igAccountId = null;
+      req.session.igUsername = null;
+    }
+    res.set('Cache-Control', 'no-store');
+    return res.json({
+      connected: Boolean(selected),
+      username: selected?.username || null,
+      accountId: selected?.id || null,
+      accounts,
+      requiresAccountSelection: accounts.length > 1 && !selected,
+      configured: configMissing().length === 0
+    });
+  } catch (error) {
+    console.error('Loading private account status failed:', error.message);
+    return res.status(503).json({ ok: false, error: 'Could not load your private account status.' });
+  }
 });
 
 app.get('/auth/meta', requireSameOrigin, async (req, res) => {
@@ -477,6 +489,8 @@ app.post('/api/ai/test', requireSameOrigin, limitAiActions, async (req, res) => 
     return res.status(401).json({ ok: false, error: 'Connect and select an Instagram account first.' });
   }
   try {
+    const account = await getTenantInstagramAccount(req.session.igAccountId, req.auth.tenantId);
+    if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
     const reply = await generateInstagramReply({
       incomingText: 'This is a private DM Pilot AI connectivity test. Reply with exactly: DM Pilot AI test successful.',
       replyInstructions: 'For this connectivity test, return exactly: DM Pilot AI test successful.'
