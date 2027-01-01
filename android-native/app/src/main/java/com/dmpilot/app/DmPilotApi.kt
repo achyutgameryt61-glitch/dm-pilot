@@ -15,7 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 data class InstagramAccountOption(val id:String, val username:String?)
-data class DashboardStatus(val connected:Boolean, val username:String?)
+data class DashboardStatus(val connected:Boolean, val username:String?, val accountId:String?)
 data class InboxMessage(val sender:String, val text:String, val time:String)
 data class AnalyticsSummary(val received:Int, val replied:Int)
 data class ReadinessCheck(val label:String, val ready:Boolean)
@@ -61,7 +61,7 @@ class DmPilotApi {
     }
     suspend fun status() = withContext(Dispatchers.IO) {
         val j=request("/api/status")
-        DashboardStatus(j.optBoolean("connected"), j.optString("username").takeIf { it.isNotBlank() && it!="null" })
+        DashboardStatus(j.optBoolean("connected"), j.optString("username").takeIf { it.isNotBlank() && it!="null" }, j.optString("accountId").takeIf { it.isNotBlank() && it!="null" })
     }
     suspend fun inbox() = withContext(Dispatchers.IO) {
         val j=request("/api/inbox?limit=50")
