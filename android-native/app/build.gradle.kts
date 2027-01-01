@@ -3,8 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val apiBaseUrl = providers.gradleProperty("DM_PILOT_API_BASE_URL").orElse("https://dm-pilot-wlb4.onrender.com").get()
 android {
     namespace = "com.dmpilot.app"
+    buildFeatures { buildConfig = true }
     compileSdk = 35
     defaultConfig {
         applicationId = "com.dmpilot.app"
@@ -12,6 +14,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        buildConfigField("String", "API_BASE_URL", "\\"$apiBaseUrl\\"")
     }
     buildTypes { release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
