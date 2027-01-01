@@ -12,6 +12,7 @@ test('dashboard loads JavaScript externally for the strict script-src policy', a
   assert.doesNotMatch(html, /\sstyle=/i);
   const appJs = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(appJs, /initializeOwnerAccess\(\)/);
+  assert.doesNotMatch(appJs, /\\.style\\./);
   const css = await readFile(new URL('../public/app.css', import.meta.url), 'utf8');
   assert.ok(css.length > 1000);
 });
