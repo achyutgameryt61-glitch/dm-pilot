@@ -15,6 +15,9 @@ test('sets baseline browser security headers', () => {
   const res = response();
   applySecurityHeaders(res);
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(res.headers.get('content-security-policy'), /script-src 'self'/);
+  assert.match(res.headers.get('content-security-policy'), /object-src 'none'/);
+  assert.match(res.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.equal(res.headers.get('x-frame-options'), 'DENY');
   assert.equal(res.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
   assert.equal(res.headers.get('permissions-policy'), 'camera=(), microphone=(), geolocation=()');
