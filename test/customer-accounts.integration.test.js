@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { getPool, closePool } from '../lib/account-store.js';
+import {
+  registerCustomer,
+  verifyCustomerEmail,
+  authenticateCustomer,
+  getCustomerSessionIdentity,
+  requestCustomerPasswordReset,
+  resetCustomerPassword
+} from '../lib/customer-accounts.js';
+
+const enabled = Boolean(process.env.DM_PILOT_TEST_DATABASE_URL);
+
+test('customer registration requires email verification and password reset revokes old sessions', {
+  skip: !enabled && 'Set DM_PILOT_TEST_DATABASE_URL to run customer auth integration tests.'
+}, async () => {
+  const email = `customer-${randomUUID()}@example.test`;
+  const firstPassword = 'first-customer-password-123';
+  const secondPassword = 'second-customer-password-456';
+  let registration;
+  try {
+    registration = await registerCustomer({ email, password: firstPassword, workspaceName: 'Private test workspace' });
+    assert.equal(registration.created, true);
+    assert.equal(await authenticateCustomer({ email, password: firstPassword }), null);
+
+    assert.equal(await verifyCustomerEmail(registration.verificationToken), true);
+    assert.equal(await verifyCustomerEmail(registration.verificationToken), false);
+
+    const identity = await authenticateCustomer({ email, password: firstPassword });
+    assert.ok(identity);
+    assert.equal(identity.tenantId, registration.tenantId);
+    assert.equal(identity.sessionVersion, 0);
+
+    const sessionIdentity = await getCustomerSessionIdentity(identity.userId);
+    assert.equal(sessionIdentity.tenantId, registration.tenantId);
+    assert.equal(sessionIdentity.sessionVersion, 0);
+
+    const reset = await requestCustomerPasswordReset(email);
+    assert.ok(reset?.token);
+    assert.equal(await resetCustomerPassword(reset.token, secondPassword), true);
+    assert.equal(await resetCustomerPassword(reset.token, secondPassword), false);
+    assert.equal(await authenticateCustomer({ email, password: firstPassword }), null);
+
+    const renewed = await authenticateCustomer({ email, password: secondPassword });
+    assert.ok(renewed);
+    assert.equal(renewed.sessionVersion, 1);
+    assert.equal((await getCustomerSessionIdentity(identity.userId)).sessionVersion, 1);
+  } finally {
+    if (registration?.userId) {
+      await getPool().query('DELETE FROM customer_users WHERE id = $1', [registration.userId]);
+    }
+    if (registration?.tenantId) {
+      await getPool().query('DELETE FROM tenants WHERE id = $1', [registration.tenantId]);
+    }
+    await closePool();
+  }
+});
