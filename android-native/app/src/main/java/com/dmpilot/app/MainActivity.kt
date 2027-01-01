@@ -57,8 +57,7 @@ private fun PilotApp(api: DmPilotApi) {
     var instructions by remember { mutableStateOf("") }
     var automation by remember { mutableStateOf<AutomationSummary?>(null) }
 
-    fun refresh() {
-        scope.launch {
+    suspend fun refresh() {
             loading = true
             error = null
             // Clear the previous account's private view before loading the
@@ -81,7 +80,6 @@ private fun PilotApp(api: DmPilotApi) {
                 }
             } catch (e: Exception) { error = e.message ?: "Could not load DM Pilot." }
             finally { loading = false }
-        }
     }
 
     if (!loggedIn) {
@@ -142,7 +140,7 @@ private fun PilotApp(api: DmPilotApi) {
             Column(Modifier.fillMaxSize().background(Ink).padding(padding).padding(18.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column { Text("DM PILOT", color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 2.sp); Text("INSTAGRAM AUTOMATION", color = Muted, fontSize = 10.sp) }
-                    TextButton(onClick = { refresh() }) { Text("Refresh") }
+                    TextButton(onClick = { scope.launch { refresh() } }, enabled = !loading) { Text("Refresh") }
                 }
                 Spacer(Modifier.height(18.dp))
                 error?.let { Text(it, color = Color(0xFFFF8B8B)) }
