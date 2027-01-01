@@ -319,11 +319,31 @@ app.post('/api/customer/logout', requireSameOrigin, (req, res) => {
 app.post('/api/customer/password-reset/request', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!isCustomerEmailDeliveryConfigured()) return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
-  let attempt;
-  try { attempt = await consumeCustomerAuthRateLimit({ scope: 'password_reset', clientKey: req.ip || 'unknown', maxAttempts: 5 }); }
-  catch (error) { console.error('Password reset rate limiter unavailable:', error.message); return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' }); }
-  if (!attempt.allowed) {
-    res.set('Retry-After', String(attempt.retryAfterSeconds));
+  const normalizedEmail = normalizeCustomerEmail(req.body?.email);
+  const emailKey = createHash('sha256')
+    .update(normalizedEmail || 'invalid-customer-email')
+    .digest('hex');
+  let limits;
+  try {
+    limits = await Promise.all([
+      consumeCustomerAuthRateLimit({
+        scope: 'password_reset',
+        clientKey: `request-ip:${req.ip || 'unknown'}`,
+        maxAttempts: 5
+      }),
+      consumeCustomerAuthRateLimit({
+        scope: 'password_reset',
+        clientKey: `request-email:${emailKey}`,
+        maxAttempts: 3
+      })
+    ]);
+  } catch (error) {
+    console.error('Password reset rate limiter unavailable:', error.message);
+    return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
+  }
+  if (limits.some((limit) => !limit.allowed)) {
+    const retryAfterSeconds = Math.max(...limits.map((limit) => limit.retryAfterSeconds));
+    res.set('Retry-After', String(retryAfterSeconds));
     return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
   }
   try {
