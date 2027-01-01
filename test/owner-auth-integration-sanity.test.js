@@ -17,25 +17,28 @@ test('external dashboard script has valid JavaScript syntax', async () => {
   assert.doesNotThrow(() => new vm.Script(script, { filename: 'app.js' }));
 });
 
-test('dashboard contains owner login and logout controls without changing preview copy', async () => {
+test('dashboard contains customer login, registration, legacy claim and logout controls', async () => {
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.match(html, /id="owner-login-form"/);
+  assert.match(html, /id="customer-login-form"/);
+  assert.match(html, /id="customer-email"/);
+  assert.match(html, /id="customer-password"/);
+  assert.match(html, /id="claim-legacy-workspace"/);
   assert.match(html, /id="owner-logout"/);
   assert.match(html, /<main class="shell hidden">/);
   assert.match(html, /<nav class="bottom hidden"/);
   assert.match(html, /Enable Automation/);
 });
 
-test('owner middleware is mounted before protected API and Meta OAuth routes', async () => {
+test('workspace middleware is mounted before protected API and Meta OAuth routes', async () => {
   const server = await readFile(new URL('../server.js', import.meta.url), 'utf8');
   const ownerLogin = server.indexOf("app.post('/api/owner/login'");
-  const apiGuard = server.indexOf("app.use('/api', requireOwnerAuth)");
-  const authGuard = server.indexOf("app.use('/auth', requireOwnerAuth)");
+  const apiGuard = server.indexOf("app.use('/api', requireWorkspaceAuth)");
+  const authGuard = server.indexOf("app.use('/auth', requireWorkspaceAuth)");
   const apiStatus = server.indexOf("app.get('/api/status'");
   const metaStart = server.indexOf("app.get('/auth/meta'");
-  assert.ok(ownerLogin >= 0 && ownerLogin < apiGuard, 'owner login must remain reachable before API protection');
-  assert.ok(apiGuard >= 0 && apiGuard < apiStatus, 'all application APIs must be protected');
-  assert.ok(authGuard >= 0 && authGuard < metaStart, 'Meta OAuth must require owner authentication');
+  assert.ok(ownerLogin >= 0 && ownerLogin < apiGuard, 'legacy owner login must remain reachable before API protection');
+  assert.ok(apiGuard >= 0 && apiGuard < apiStatus, 'all application APIs must use workspace authentication');
+  assert.ok(authGuard >= 0 && authGuard < metaStart, 'Meta OAuth must require authenticated workspace context');
   assert.ok(server.includes("app.get('/auth/meta', requireSameOrigin, async"), 'Meta OAuth initiation must reject cross-origin requests');
   assert.ok(server.includes("app.get('/webhook'"), 'Meta webhook verification must remain public');
   assert.ok(server.includes("app.post('/webhook'"), 'Meta webhook delivery must remain public');
