@@ -52,6 +52,18 @@ test('verification resend is offered only in customer login and calls the generi
   assert.match(script, /If the account is awaiting verification/);
 });
 
+test('web password reset uses a dedicated form and does not prompt for credentials', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const script = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(html, /id="customer-password-label"/);
+  assert.match(script, /const owner=mode==='owner',register=mode==='register',reset=mode==='reset'/);
+  assert.match(script, /pendingPasswordResetToken=resetToken/);
+  assert.match(script, /if\(authMode==='reset'\)/);
+  assert.match(script, /\/api\/customer\/password-reset\/complete/);
+  assert.match(script, /setAuthMode\('reset'\)/);
+  assert.doesNotMatch(script, /window\.prompt\('Enter a new password/);
+});
+
 test('public policy pages describe customer accounts, email, AI, retention and deletion', async () => {
   const privacy = await readFile(new URL('../public/privacy.html', import.meta.url), 'utf8');
   const terms = await readFile(new URL('../public/terms.html', import.meta.url), 'utf8');
