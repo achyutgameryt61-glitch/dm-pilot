@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -45,6 +46,7 @@ private fun PilotApp(api: DmPilotApi) {
     var error by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableStateOf("Home") }
     var status by remember { mutableStateOf<DashboardStatus?>(null) }
+    var accounts by remember { mutableStateOf<List<InstagramAccountOption>>(emptyList()) }
     var inbox by remember { mutableStateOf<List<InboxMessage>>(emptyList()) }
     var analytics by remember { mutableStateOf<AnalyticsSummary?>(null) }
     var instructions by remember { mutableStateOf("") }
@@ -56,6 +58,7 @@ private fun PilotApp(api: DmPilotApi) {
             error = null
             try {
                 status = api.status()
+                accounts = api.availableAccounts()
                 if (status?.connected == true) {
                     inbox = api.inbox()
                     analytics = api.analytics()
@@ -101,7 +104,9 @@ private fun PilotApp(api: DmPilotApi) {
                     "Settings" -> SettingsScreen(instructions, { instructions = it }, automation) {
                         scope.launch { loading = true; try { api.saveInstructions(instructions); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
                     }
-                    else -> HomeScreen(status, automation, inbox.size)
+                    else -> HomeScreen(status, automation, inbox.size, accounts) { accountId ->
+                        scope.launch { loading = true; try { api.selectAccount(accountId); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
+                    }
                 }
             }
         }
@@ -116,7 +121,7 @@ private fun LoginScreen(password: String, onPassword: (String) -> Unit, loading:
         Text("Your DMs. Under control.", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("Secure owner sign-in", color = Muted)
         Spacer(Modifier.height(28.dp))
-        OutlinedTextField(password, onPassword, Modifier.fillMaxWidth(), label = { Text("Owner password") }, singleLine = true)
+        OutlinedTextField(password, onPassword, Modifier.fillMaxWidth(), label = { Text("Owner password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
         error?.let { Text(it, color = Color(0xFFFF8B8B), modifier = Modifier.padding(top = 8.dp)) }
         Spacer(Modifier.height(14.dp))
         Button(onClick = onLogin, enabled = password.length >= 12 && !loading, modifier = Modifier.fillMaxWidth()) { Text(if(loading) "Signing in…" else "Sign in") }
@@ -125,7 +130,7 @@ private fun LoginScreen(password: String, onPassword: (String) -> Unit, loading:
 }
 
 @Composable
-private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?, inboxCount: Int) {
+private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?, inboxCount: Int, accounts: List<InstagramAccountOption>, onSelect: (String) -> Unit) {
     Text("Overview", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -133,7 +138,19 @@ private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?,
         StatCard("Inbox", inboxCount.toString(), Modifier.weight(1f))
     }
     StatCard("Automation", if(automation?.enabled == true) "Enabled" else "OFF", Modifier.fillMaxWidth())
-    PanelCard { Text("Connection", color = Color.White, fontWeight = FontWeight.SemiBold); Text(if(status?.connected == true) "Instagram account connected" else "Connect Instagram from the secure web dashboard for now.", color = Muted) }
+    PanelCard {
+        Text("Connection", color = Color.White, fontWeight = FontWeight.SemiBold)
+        Text(if(status?.connected == true) "Instagram account connected" else "No account selected in this app session.", color = Muted)
+        if(status?.connected != true && accounts.isNotEmpty()) {
+            Text("Available Instagram accounts", color = Color.White, fontWeight = FontWeight.Medium)
+            accounts.forEach { account ->
+                OutlinedButton(onClick = { onSelect(account.id) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(account.username?.let { "@$it" } ?: "Select connected account")
+                }
+            }
+        }
+        if(accounts.isEmpty()) Text("Connect Instagram once from the secure web dashboard, then refresh here.", color = Muted, fontSize = 12.sp)
+    }
     PanelCard { Text("Safety status", color = Color.White, fontWeight = FontWeight.SemiBold); Text(automation?.summary ?: "Readiness information is unavailable.", color = Muted) }
 }
 
