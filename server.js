@@ -15,8 +15,9 @@ import { checkDatabaseReadiness } from './lib/runtime-health.js';
 import { isValidInboxCursor, buildInboxPage } from './lib/inbox-pagination.js';
 import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
 import { generateInstagramReply } from './lib/ai-reply.js';
+import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from './lib/instagram-send.js';
 import { subscribeInstagramAccountToMessages } from './lib/meta-webhooks.js';
-import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, getAccountSettings, getAccountAnalytics, getAccountInboxMessages, deactivateInstagramAccount, enqueueIncomingInstagramMessage } from './lib/account-store.js';
+import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, getAccountSettings, getAccountAnalytics, getAccountInboxMessages, deactivateInstagramAccount, enqueueIncomingInstagramMessage, reserveOneOffTestReply, failWebhookMessageSend, completeWebhookMessage } from './lib/account-store.js';
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -364,6 +365,42 @@ app.post('/api/ai/test', requireSameOrigin, async (req, res) => {
       ok: false,
       error: 'AI test failed. Check AI_API_KEY, AI_BASE_URL, and AI_MODEL in Render environment variables.'
     });
+  }
+});
+
+app.post('/api/inbox/:id/test-reply', requireSameOrigin, async (req, res) => {
+  if (!req.session.igAccountId) return res.status(401).json({ ok: false, error: 'Connect and select an Instagram account first.' });
+  if (!/^\\d+$/.test(String(req.params.id || ''))) return res.status(400).json({ ok: false, error: 'Invalid inbox message.' });
+  let reserved;
+  try {
+    const account = await getInstagramAccount(req.session.igAccountId);
+    if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
+    if (!account.accessToken) return res.status(409).json({ ok: false, error: 'Reconnect Instagram before testing message sending.' });
+    reserved = await reserveOneOffTestReply(req.params.id, account.id);
+    if (!reserved) return res.status(409).json({ ok: false, error: 'This message is already replied to, outside the reply window, or not eligible for a one-time test.' });
+    if (!isWithinInstagramReplyWindow(reserved.timestamp)) {
+      const error = new Error('The Instagram reply window has expired.');
+      await failWebhookMessageSend(reserved.id, reserved.attempts, error);
+      return res.status(409).json({ ok: false, error: error.message });
+    }
+    const settings = await getAccountSettings(account.id);
+    const reply = await generateInstagramReply({
+      incomingText: reserved.messageText,
+      replyInstructions: settings.replyInstructions
+    });
+    const sent = await sendInstagramTextMessage({
+      instagramUserId: account.instagramUserId,
+      recipientId: reserved.senderId,
+      accessToken: account.accessToken,
+      text: reply
+    });
+    await completeWebhookMessage(reserved.id, { responseSent: true, expectedAttempt: reserved.attempts });
+    console.info('One-off Instagram test reply sent successfully.');
+    return res.json({ ok: true, reply, messageId: sent.messageId });
+  } catch (error) {
+    if (reserved) await failWebhookMessageSend(reserved.id, reserved.attempts, error).catch(() => {});
+    console.warn('One-off Instagram test reply failed:', error.providerStatus || error.metaCode || 'request_error');
+    return res.status(502).json({ ok: false, error: 'The one-time Instagram reply could not be confirmed. Check Render logs; do not retry the same message automatically.' });
   }
 });
 
