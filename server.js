@@ -46,16 +46,6 @@ if (isProduction && !/^[a-f0-9]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || 
 if (isProduction && process.env.LEGACY_OWNER_LOGIN === 'true' && !isValidAppOwnerPasswordHash(process.env.APP_OWNER_PASSWORD_HASH || '')) {
   throw new Error('APP_OWNER_PASSWORD_HASH must be a valid DM Pilot scrypt password hash when legacy owner login is enabled.');
 }
-if (isProduction && (typeof process.env.SESSION_SECRET !== 'string' || Buffer.byteLength(process.env.SESSION_SECRET, 'utf8') < 32)) {
-  throw new Error('SESSION_SECRET must contain at least 32 bytes in production.');
-}
-if (isProduction && !isValidAppOrigin(process.env.APP_ORIGIN, { requireHttps: true })) {
-  throw new Error('APP_ORIGIN must be set to the exact HTTPS origin in production.');
-}
-if (isProduction && !isValidMetaRedirectUri(process.env.META_REDIRECT_URI, process.env.APP_ORIGIN)) {
-  throw new Error('META_REDIRECT_URI must exactly match APP_ORIGIN/auth/meta/callback in production.');
-}
-
 app.set('trust proxy', 1);
 app.use((req, res, next) => {
   applySecurityHeaders(res, { production: isProduction });
