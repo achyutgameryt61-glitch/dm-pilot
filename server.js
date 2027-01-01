@@ -105,6 +105,7 @@ function requireSameOrigin(req, res, next) {
 
 const ownerPasswordHash = process.env.LEGACY_OWNER_LOGIN === 'false' ? '' : (process.env.APP_OWNER_PASSWORD_HASH || '');
 const loginLimiter = createLoginAttemptLimiter();
+const passwordResetLimiter = createLoginAttemptLimiter({ maxAttempts: 5 });
 const aiActionLimiter = createLoginAttemptLimiter({
   windowMs: 60 * 1000,
   maxAttempts: 6,
@@ -174,7 +175,7 @@ app.get('/api/customer/status', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!req.session.customerUserId) return res.json({ authenticated: false });
   const identity = await getCustomerSessionIdentity(req.session.customerUserId).catch(() => null);
-  if (!identity || identity.tenantId !== String(req.session.tenantId)) return res.json({ authenticated: false });
+  if (!identity || identity.tenantId !== String(req.session.tenantId) || identity.sessionVersion !== Number(req.session.sessionVersion)) return res.json({ authenticated: false });
   return res.json({ authenticated: true, email: identity.email });
 });
 app.post('/api/customer/register', requireSameOrigin, async (req, res) => {
@@ -252,6 +253,11 @@ app.post('/api/customer/logout', requireSameOrigin, (req, res) => {
 });
 app.post('/api/customer/password-reset/request', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
+  const attempt = passwordResetLimiter.consumeAttempt(req.ip || 'unknown');
+  if (!attempt.allowed) {
+    res.set('Retry-After', String(attempt.retryAfterSeconds));
+    return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
+  }
   try {
     const reset = await requestCustomerPasswordReset(req.body?.email);
     if (reset) { try { await sendCustomerPasswordResetEmail(reset); } catch (mailError) { console.error('Customer password reset email could not be delivered:', mailError.message); } }
