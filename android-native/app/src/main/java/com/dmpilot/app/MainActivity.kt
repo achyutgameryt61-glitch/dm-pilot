@@ -177,7 +177,7 @@ private fun PilotApp(api: DmPilotApi) {
                             }
                         }
                     })
-                    else -> HomeScreen(status, automation, inbox.size, accounts) { accountId ->
+                    else -> HomeScreen(status, automation, inbox.size, accounts, loading) { accountId ->
                         scope.launch { loading = true; try { api.selectAccount(accountId); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
                     }
                 }
@@ -274,7 +274,7 @@ private fun LoginScreen(
 }
 
 @Composable
-private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?, inboxCount: Int, accounts: List<InstagramAccountOption>, onSelect: (String) -> Unit) {
+private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?, inboxCount: Int, accounts: List<InstagramAccountOption>, loading: Boolean, onSelect: (String) -> Unit) {
     Text("Overview", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -288,7 +288,7 @@ private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?,
         if(accounts.isNotEmpty() && (status?.connected != true || accounts.size > 1)) {
             Text(if(status?.connected == true) "Switch Instagram account" else "Available Instagram accounts", color = Color.White, fontWeight = FontWeight.Medium)
             accounts.forEach { account ->
-                OutlinedButton(onClick = { onSelect(account.id) }, enabled = account.id != status?.accountId, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { onSelect(account.id) }, enabled = !loading && account.id != status?.accountId, modifier = Modifier.fillMaxWidth()) {
                     val label = account.username?.let { "@$it" } ?: "Connected account"
                     Text(if(account.id == status?.accountId) "$label · Selected" else label)
                 }
@@ -328,7 +328,7 @@ private fun SettingsScreen(value: String, onValue: (String) -> Unit, automation:
     Text("Your reply instructions", color = Muted)
     Spacer(Modifier.height(8.dp))
     OutlinedTextField(value, onValue, Modifier.fillMaxWidth().heightIn(min = 170.dp), minLines = 5, maxLines = 10)
-    Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), enabled = value.isNotBlank()) { Text("Save instructions") }
+    Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), enabled = !loading && value.isNotBlank()) { Text("Save instructions") }
     Spacer(Modifier.height(18.dp))
     PanelCard {
         Text("Automation readiness", color = Color.White, fontWeight = FontWeight.SemiBold)
