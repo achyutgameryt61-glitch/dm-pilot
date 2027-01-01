@@ -67,6 +67,14 @@ private fun PilotApp(api: DmPilotApi) {
         try {
             status = api.status()
             accounts = api.availableAccounts()
+            // A session can outlive an Instagram account being disconnected.
+            // Do not trust a stale selected ID unless it is still active.
+            val selectedAccountIsActive = status?.accountId?.let { selectedId ->
+                accounts.any { it.id == selectedId }
+            } == true
+            if (status?.connected == true && !selectedAccountIsActive) {
+                status = status?.copy(connected = false, username = null, accountId = null)
+            }
             // A fresh native owner session does not inherit the browser's
             // Instagram selection. Select the only active account automatically.
             if (status?.connected != true && accounts.size == 1) {
