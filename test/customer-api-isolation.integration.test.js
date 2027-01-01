@@ -1,0 +1,151 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+
+const enabled = Boolean(process.env.DM_PILOT_TEST_DATABASE_URL);
+
+test('HTTP API enforces separate customer sessions and rejects cross-tenant account and inbox access', {
+  skip: !enabled && 'Set DM_PILOT_TEST_DATABASE_URL to run customer API isolation tests.'
+}, async () => {
+  process.env.NODE_ENV = 'test';
+  process.env.DM_PILOT_NO_LISTEN = 'true';
+  process.env.DATABASE_URL = process.env.DM_PILOT_TEST_DATABASE_URL;
+  process.env.DATABASE_SSL = 'disable';
+  process.env.TOKEN_ENCRYPTION_KEY ||= randomBytes(32).toString('hex');
+  process.env.SESSION_SECRET = 'http-integration-session-secret-with-more-than-32-bytes';
+  const { app } = await import('../server.js');
+  const { getPool, enqueueIncomingInstagramMessage, closePool } = await import('../lib/account-store.js');
+  const { registerCustomer, verifyCustomerEmail } = await import('../lib/customer-accounts.js');
+  const { saveTenantInstagramAccount } = await import('../lib/tenant-account-store.js');
+
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  process.env.APP_ORIGIN = origin;
+
+  const pool = getPool();
+  const suffix = randomUUID();
+  const emailA = `http-a-${suffix}@example.test`;
+  const emailB = `http-b-${suffix}@example.test`;
+  let userA;
+  let userB;
+  let cookieA;
+  let cookieB;
+
+  async function request(path, { method = 'GET', body, cookie } = {}) {
+    const headers = { Origin: origin, Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (cookie) headers.Cookie = cookie;
+    const response = await fetch(origin + path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    const setCookie = response.headers.get('set-cookie') || '';
+    const match = setCookie.match(/dm_pilot\.sid=([^;]+)/);
+    return {
+      response,
+      data: await response.json().catch(() => ({})),
+      cookie: match ? `dm_pilot.sid=${match[1]}` : cookie
+    };
+  }
+
+  try {
+    userA = await registerCustomer({ email: emailA, password: 'customer-a-password-123' });
+    userB = await registerCustomer({ email: emailB, password: 'customer-b-password-456' });
+    assert.equal(userA.created, true);
+    assert.equal(userB.created, true);
+    assert.equal(await verifyCustomerEmail(userA.verificationToken), true);
+    assert.equal(await verifyCustomerEmail(userB.verificationToken), true);
+
+    const accountA = await saveTenantInstagramAccount({
+      tenantId: userA.tenantId,
+      instagramUserId: 'http-a-' + suffix,
+      username: 'private_http_a',
+      accessToken: 'http-private-token-a'
+    });
+    const accountB = await saveTenantInstagramAccount({
+      tenantId: userB.tenantId,
+      instagramUserId: 'http-b-' + suffix,
+      username: 'private_http_b',
+      accessToken: 'http-private-token-b'
+    });
+    const inboxA = await enqueueIncomingInstagramMessage({
+      eventKey: 'http-a-event:' + suffix,
+      instagramAccountId: 'http-a-' + suffix,
+      senderId: 'http-sender-a',
+      text: 'Private HTTP message A',
+      timestamp: Date.now()
+    });
+    const inboxB = await enqueueIncomingInstagramMessage({
+      eventKey: 'http-b-event:' + suffix,
+      instagramAccountId: 'http-b-' + suffix,
+      senderId: 'http-sender-b',
+      text: 'Private HTTP message B',
+      timestamp: Date.now()
+    });
+    assert.equal(inboxA.status, 'queued');
+    assert.equal(inboxB.status, 'queued');
+
+    const loginA = await request('/api/customer/login', {
+      method: 'POST', body: { email: emailA, password: 'customer-a-password-123' }
+    });
+    assert.equal(loginA.response.status, 200);
+    cookieA = loginA.cookie;
+    assert.ok(cookieA);
+
+    const listA = await request('/api/accounts/available', { cookie: cookieA });
+    assert.deepEqual(listA.data.accounts.map((item) => item.username), ['private_http_a']);
+    assert.doesNotMatch(JSON.stringify(listA.data), /private_http_b|http-private-token-b/);
+
+    const selectedA = await request('/api/accounts/select', {
+      method: 'POST', cookie: cookieA, body: { accountId: 'http-a-' + suffix }
+    });
+    assert.equal(selectedA.response.status, 200);
+    cookieA = selectedA.cookie || cookieA;
+
+    const guessedB = await request('/api/accounts/select', {
+      method: 'POST', cookie: cookieA, body: { accountId: 'http-b-' + suffix }
+    });
+    assert.equal(guessedB.response.status, 404);
+
+    const inboxForA = await request('/api/inbox?limit=20', { cookie: cookieA });
+    assert.equal(inboxForA.response.status, 200);
+    assert.equal(inboxForA.data.messages.length, 1);
+    assert.equal(inboxForA.data.messages[0].text, 'Private HTTP message A');
+    assert.doesNotMatch(JSON.stringify(inboxForA.data), /Private HTTP message B/);
+
+    const guessedMessage = await request(`/api/inbox/${inboxB.inboxId}/test-reply`, {
+      method: 'POST', cookie: cookieA, body: {}
+    });
+    assert.equal(guessedMessage.response.status, 409);
+
+    const loginB = await request('/api/customer/login', {
+      method: 'POST', body: { email: emailB, password: 'customer-b-password-456' }
+    });
+    assert.equal(loginB.response.status, 200);
+    cookieB = loginB.cookie;
+    const listB = await request('/api/accounts/available', { cookie: cookieB });
+    assert.deepEqual(listB.data.accounts.map((item) => item.username), ['private_http_b']);
+    assert.doesNotMatch(JSON.stringify(listB.data), /private_http_a|http-private-token-a/);
+
+    const guessedA = await request('/api/accounts/select', {
+      method: 'POST', cookie: cookieB, body: { accountId: 'http-a-' + suffix }
+    });
+    assert.equal(guessedA.response.status, 404);
+
+    const logoutA = await request('/api/customer/logout', { method: 'POST', cookie: cookieA });
+    assert.equal(logoutA.response.status, 200);
+    const afterLogout = await request('/api/accounts/available', { cookie: cookieA });
+    assert.equal(afterLogout.response.status, 401);
+  } finally {
+    if (cookieA) await request('/api/customer/logout', { method: 'POST', cookie: cookieA }).catch(() => {});
+    if (cookieB) await request('/api/customer/logout', { method: 'POST', cookie: cookieB }).catch(() => {});
+    server.close();
+    if (userA?.userId) await pool.query('DELETE FROM customer_users WHERE id = $1', [userA.userId]);
+    if (userB?.userId) await pool.query('DELETE FROM customer_users WHERE id = $1', [userB.userId]);
+    if (userA?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [userA.tenantId]);
+    if (userB?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [userB.tenantId]);
+    await closePool();
+  }
+});
