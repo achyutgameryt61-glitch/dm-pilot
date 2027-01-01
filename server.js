@@ -730,4 +730,8 @@ app.post('/webhook', async (req, res) => {
   }
 });
 
-app.listen(port, () => console.log(`DM Pilot listening on ${port}`));
+export { app };
+
+if (process.env.DM_PILOT_NO_LISTEN !== 'true') {
+  app.listen(port, () => console.log(`DM Pilot listening on ${port}`));
+}
