@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { readBoundedInteger, isRecoverySweepDue } from '../lib/worker-config.js';
+import { readBoundedInteger, isRecoverySweepDue, isRetryableAiError } from '../lib/worker-config.js';
 import {
   claimNextWebhookMessage,
   completeWebhookMessage,
@@ -58,6 +58,16 @@ async function processOne() {
     await waitForAiRequestSlot();
     reply = await generateInstagramReply({ incomingText: item.batchMessageText || item.messageText, replyInstructions: item.account.replyInstructions });
   } catch (error) {
+    if (!isRetryableAiError(error)) {
+      await failWebhookMessageProcessing(item.id, item.attempts, error);
+      console.error('DM AI generation stopped; provider rejected a non-retryable request:', JSON.stringify({
+        providerStatus: error?.providerStatus || null,
+        providerCode: error?.providerCode || null,
+        providerMessage: error?.providerMessage || null,
+        message: String(error?.message || 'Unknown AI error').slice(0, 300)
+      }));
+      return true;
+    }
     const result = await retryWebhookMessage(item.id, item.attempts, error, maxAttempts);
     console.error('DM AI generation failed:', JSON.stringify({ status: result?.status || 'unknown', providerStatus: error?.providerStatus || null, providerCode: error?.providerCode || null, providerMessage: error?.providerMessage || null, retryAfter: error?.retryAfter || null, providerFinishReason: error?.providerFinishReason || null, message: String(error?.message || 'Unknown AI error').slice(0, 300) }));
     return true;
