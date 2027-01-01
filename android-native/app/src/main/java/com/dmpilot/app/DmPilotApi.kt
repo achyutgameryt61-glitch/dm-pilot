@@ -26,8 +26,20 @@ class DmPilotApi {
     private val base = BuildConfig.API_BASE_URL.trimEnd('/')
     private val cookies = object : CookieJar {
         private val jar = ConcurrentHashMap<String, List<Cookie>>()
-        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) { jar[url.host] = cookies }
-        override fun loadForRequest(url: HttpUrl): List<Cookie> = jar[url.host]?.filter { it.expiresAt > System.currentTimeMillis() } ?: emptyList()
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            val now = System.currentTimeMillis()
+            val merged = (jar[url.host].orEmpty().filter { it.expiresAt > now } + cookies)
+                .associateBy { Triple(it.name, it.domain, it.path) }
+                .values
+                .filter { it.expiresAt > now }
+            jar[url.host] = merged
+        }
+        override fun loadForRequest(url: HttpUrl): List<Cookie> {
+            val now = System.currentTimeMillis()
+            val valid = jar[url.host].orEmpty().filter { it.expiresAt > now && it.matches(url) }
+            jar[url.host] = valid
+            return valid
+        }
         fun clear() { jar.clear() }
     }
     private val client = OkHttpClient.Builder().cookieJar(cookies).connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
@@ -48,9 +60,15 @@ class DmPilotApi {
         return if(text.isBlank()) JSONObject() else JSONObject(text)
     }
 
-    suspend fun login(password:String) = withContext(Dispatchers.IO) { request("/api/owner/login", "POST", JSONObject().put("password", password)) }
+     suspend fun loginOwner(password:String) = withContext(Dispatchers.IO) { request("/api/owner/login", "POST", JSONObject().put("password", password)) }
+    suspend fun loginCustomer(email:String, password:String) = withContext(Dispatchers.IO) {
+        request("/api/customer/login", "POST", JSONObject().put("email", email).put("password", password))
+    }
+    suspend fun registerCustomer(email:String, password:String) = withContext(Dispatchers.IO) {
+        request("/api/customer/register", "POST", JSONObject().put("email", email).put("password", password))
+    }
     suspend fun logout() = withContext(Dispatchers.IO) {
-        request("/api/owner/logout", "POST", JSONObject())
+        request("/api/customer/logout", "POST", JSONObject())
         cookies.clear()
     }
     suspend fun availableAccounts() = withContext(Dispatchers.IO) {
