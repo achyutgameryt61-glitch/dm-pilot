@@ -88,7 +88,7 @@ private fun PilotApp(api: DmPilotApi) {
             password = password,
             onPassword = { password = it },
             mode = authMode,
-            onMode = { authMode = it; error = null },
+            onMode = { authMode = it; error = null; password = "" },
             loading = loading,
             error = error
         ) { submittedMode ->
