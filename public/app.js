@@ -1,0 +1,126 @@
+const $=id=>document.getElementById(id);let toastTimer;
+function toast(message){const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2600)}
+async function loadHomeAnalytics(){try{const response=await fetch('/api/analytics',{headers:{Accept:'application/json'}});if(!response.ok)throw new Error();const data=await response.json();const a=data.analytics;$('home-total').textContent=Number(a.totalMessages).toLocaleString();$('home-replied').textContent=Number(a.totalReplies).toLocaleString();$('home-attention').textContent=Number(a.needsAttention).toLocaleString();$('home-new').textContent=Number(a.newMessages24h).toLocaleString();$('home-new-replied').textContent=Number(a.replies24h).toLocaleString();$('home-new-attention').textContent=Number(a.needsAttention24h).toLocaleString();}catch{for(const id of ['home-total','home-replied','home-attention','home-new','home-new-replied','home-new-attention'])$(id).textContent='—';}}
+async function refreshStatus(){try{const response=await fetch('/api/status',{headers:{Accept:'application/json'}});if(!response.ok)throw new Error();const data=await response.json();if(data.connected){$('connection-state').textContent=data.username?'@'+data.username:'Connected to Meta';$('account-copy').textContent='Your Instagram account is connected. Automation remains paused until it is safely enabled.';$('connect').textContent='Reconnect with Meta';await loadHomeAnalytics();}else{$('connection-state').textContent='Not connected to Meta';$('account-copy').textContent='Connect your Instagram account to start setting up DM automation.';$('connect').textContent='Connect with Meta';for(const id of ['home-total','home-replied','home-attention','home-new','home-new-replied','home-new-attention'])$(id).textContent='—';}}catch{$('connection-state').textContent='Connection status unavailable';}}
+$('connect').addEventListener('click',()=>{window.location.href='/auth/meta'});
+$('preview-toggle').addEventListener('click',async()=>{
+ const button=$('preview-toggle');button.disabled=true;
+ try{
+  const statusResponse=await fetch('/api/automation/status',{headers:{Accept:'application/json'}});
+  const statusData=await statusResponse.json();if(!statusResponse.ok)throw new Error(statusData.error||'Could not check automation readiness.');
+  if(statusData.readiness.automationEnabled){
+   if(!window.confirm('Pause automatic Instagram replies?'))return;
+   const response=await fetch('/api/automation/disable',{method:'POST',headers:{Accept:'application/json'}});
+   const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not pause automation.');
+   $('automation-state').textContent='Paused';button.textContent='Enable Automation';toast('Automation paused safely');return;
+  }
+  if(!statusData.readiness.canEnable){toast('Automation is still locked. Open Automation to see the remaining checks.');return;}
+  if(!window.confirm('Enable automatic AI replies for your connected Instagram account? DM Pilot will reply to eligible incoming DMs within Instagram’s messaging window.'))return;
+  const response=await fetch('/api/automation/enable',{method:'POST',headers:{Accept:'application/json'}});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Automation could not be enabled.');
+  $('automation-state').textContent='Enabled';button.textContent='Pause Automation';toast('Automatic replies enabled');
+ }catch(error){toast(error.message);}
+ finally{button.disabled=false;}
+});
+async function loadInstructions(){ $('settings-state').textContent='Loading saved instructions…';try{const response=await fetch('/api/instructions',{headers:{Accept:'application/json'}});if(response.status===401){$('settings-state').textContent='Connect and select your Instagram account before saving instructions.';return;}if(!response.ok)throw new Error();const data=await response.json();$('reply-instructions').value=data.instructions||'';$('settings-state').textContent=data.updatedAt?'Saved instructions loaded.':'No instructions saved yet.';}catch{$('settings-state').textContent='Could not load settings. Please try again.';}}
+$('test-ai').addEventListener('click',async()=>{
+ const button=$('test-ai'),state=$('ai-test-state');
+ button.disabled=true;button.textContent='Testing AI…';state.textContent='Sending a short dummy prompt to the configured AI provider. No Instagram message will be sent.';
+ try{
+  const response=await fetch('/api/ai/test',{method:'POST',headers:{'Accept':'application/json'}});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'AI connection test failed.');
+  state.textContent='AI connection successful. Test response: '+data.reply;
+  toast('AI connection verified');
+ }catch(error){
+  state.textContent=error.message==='Failed to fetch'?'Could not reach DM Pilot. Check your connection.':error.message;
+ }finally{button.disabled=false;button.textContent='Test AI connection';}
+});
+$('save-instructions').addEventListener('click',async()=>{const button=$('save-instructions');button.disabled=true;button.textContent='Saving…';$('settings-state').textContent='';try{const response=await fetch('/api/instructions',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({instructions:$('reply-instructions').value})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Save failed');$('settings-state').textContent='Instructions saved. Automation is still OFF.';toast('Reply instructions saved');}catch(error){$('settings-state').textContent=error.message==='Failed to fetch'?'Could not reach DM Pilot. Check your connection.':error.message;}finally{button.disabled=false;button.textContent='Save instructions';}});
+let inboxCursor=null;let inboxLoading=false;
+async function loadInbox(append=false){
+ if(inboxLoading)return;inboxLoading=true;
+ const list=$('message-list'),more=$('load-older-inbox');
+ if(!append){inboxCursor=null;list.innerHTML='<div class="message-empty">Loading recent messages…</div>';}
+ $('inbox-note').textContent='';more.hidden=true;more.disabled=true;more.textContent='Loading…';
+ try{
+  const params=new URLSearchParams({limit:'50'});if(append&&inboxCursor)params.set('before',inboxCursor);
+  const response=await fetch('/api/inbox?'+params.toString(),{headers:{Accept:'application/json'}});
+  if(response.status===401){list.innerHTML='<div class="message-empty">Connect and select your Instagram account to view its inbox.</div>';return;}
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Inbox unavailable');
+  if(!append)list.innerHTML='';
+  if(!data.messages.length&&!append){list.innerHTML='<div class="message-empty">No incoming messages have been recorded yet.</div>';return;}
+  for(const message of data.messages){
+   const item=document.createElement('article');item.className='message-item';
+   const meta=document.createElement('div');meta.className='message-meta';
+   const sender=document.createElement('span');sender.textContent='Sender · '+message.senderId;
+   const status=document.createElement('span');status.className='message-status';
+   status.textContent=message.responseSent?'AI reply sent':message.status==='failed'?'Needs attention':message.status==='pending'?'Waiting':'Received';
+   meta.append(sender,status);
+   const body=document.createElement('div');body.className='message-text';body.textContent=message.text;
+   const time=document.createElement('div');time.className='message-meta';time.style.marginTop='9px';time.textContent=new Date(message.receivedAt).toLocaleString();
+   item.append(meta,body,time);
+   if(!message.responseSent&&['pending','processed'].includes(message.status)){
+    const testReply=document.createElement('button');testReply.type='button';testReply.className='secondary';testReply.style.marginTop='12px';testReply.textContent='Send one AI test reply';
+    testReply.addEventListener('click',async()=>{
+     if(!window.confirm('This sends one real AI-generated Instagram reply to the sender of this DM. Continue?'))return;
+     testReply.disabled=true;testReply.textContent='Sending one reply…';$('inbox-note').textContent='';
+     try{
+      const response=await fetch('/api/inbox/'+encodeURIComponent(message.id)+'/test-reply',{method:'POST',headers:{Accept:'application/json'}});
+      const result=await response.json();if(!response.ok)throw new Error(result.error||'One-time reply failed.');
+      toast('One AI reply sent successfully');$('inbox-note').textContent='Confirmed reply: '+result.reply;await loadInbox(false);await loadHomeAnalytics();
+     }catch(error){$('inbox-note').textContent=error.message;testReply.disabled=false;testReply.textContent='Send one AI test reply';}
+    });
+    item.append(testReply);
+   }
+   list.append(item);
+  }
+  inboxCursor=data.nextCursor||null;more.hidden=!data.hasMore;more.disabled=false;more.textContent='Load older messages';
+  if(append&&!data.messages.length)$('inbox-note').textContent='You have reached the beginning of this inbox.';
+ }catch(error){
+  if(!append){list.innerHTML='<div class="message-empty"></div>';list.firstChild.textContent=error.message==='Failed to fetch'?'Could not reach DM Pilot. Check your connection.':error.message;}
+  else{$('inbox-note').textContent=error.message==='Failed to fetch'?'Could not reach DM Pilot. Check your connection.':error.message;more.hidden=false;more.disabled=false;more.textContent='Retry loading older messages';}
+ }finally{inboxLoading=false;}
+}
+$('refresh-inbox').addEventListener('click',()=>loadInbox(false));
+$('load-older-inbox').addEventListener('click',()=>loadInbox(true));
+async function loadAnalytics(){ $('analytics-note').textContent='Loading account analytics…';try{const response=await fetch('/api/analytics',{headers:{Accept:'application/json'}});if(response.status===401){$('analytics-note').textContent='Connect and select your Instagram account to view real analytics.';return;}const data=await response.json();if(!response.ok)throw new Error(data.error||'Analytics unavailable');const a=data.analytics;const values={total:a.totalMessages,replies:a.totalReplies,new:a.newMessages24h,repliesDay:a.replies24h,attention:a.needsAttention,attentionDay:a.needsAttention24h};for(const [key,value] of Object.entries(values))$('metric-'+key).textContent=Number(value).toLocaleString();$('analytics-note').textContent=a.totalMessages===0?'No incoming messages have been recorded yet. Your analytics will appear here after messages arrive.':'Only messages recorded by DM Pilot are included. Confirmed AI replies count only after a successful send.';$('analytics-updated').textContent='Live account data · Last 24 hours and lifetime totals';}catch(error){$('analytics-note').textContent=error.message==='Failed to fetch'?'Could not reach DM Pilot. Check your connection.':error.message;}}
+$('refresh-analytics').addEventListener('click',loadAnalytics);
+document.querySelectorAll('.nav').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.nav').forEach(item=>item.classList.remove('active'));button.classList.add('active');const tab=button.dataset.tab;$('home-view').classList.toggle('hidden',tab!=='Home');$('inbox-view').classList.toggle('open',tab==='Inbox');$('settings-view').classList.toggle('open',tab==='Settings');$('analytics-view').classList.toggle('open',tab==='Analytics');$('automation-view').classList.toggle('open',tab==='Automation');if(tab==='Inbox')loadInbox();else if(tab==='Settings')loadInstructions();else if(tab==='Analytics')loadAnalytics();else if(tab==='Automation')loadAutomationReadiness();}));
+async function loadAutomationReadiness(){const list=$('automation-checks');list.innerHTML='<div class="message-empty">Checking account safety requirements…</div>';try{const response=await fetch('/api/automation/status',{headers:{Accept:'application/json'}});if(response.status===401){$('automation-page-state').textContent='Not connected';$('automation-summary').textContent='Connect and select an Instagram account to check its readiness.';list.innerHTML='<div class="message-empty">No account is selected.</div>';return;}const data=await response.json();if(!response.ok)throw new Error(data.error||'Readiness check unavailable');const r=data.readiness;$('automation-page-state').textContent=r.automationEnabled?'Enabled':r.canEnable?'Ready':'Locked';$('automation-summary').textContent=r.summary;$('automation-state').textContent=r.automationEnabled?'Enabled':'Paused';$('preview-toggle').textContent=r.automationEnabled?'Pause Automation':'Enable Automation';list.innerHTML='';for(const check of r.checks){const row=document.createElement('div');row.className='readiness-row';const mark=document.createElement('div');mark.className='readiness-mark'+(check.ready?' ready':'');mark.textContent=check.ready?'✓':'•';const copy=document.createElement('div');copy.className='readiness-copy';const title=document.createElement('strong');title.textContent=check.label;const detail=document.createElement('span');detail.textContent=check.detail;copy.append(title,detail);row.append(mark,copy);list.append(row);}}catch(error){$('automation-page-state').textContent='Unavailable';$('automation-summary').textContent=error.message;list.innerHTML='';}}
+async function initializeOwnerAccess(){
+ const login=$('owner-login'),shell=document.querySelector('.shell'),nav=document.querySelector('.bottom'),logout=$('owner-logout');
+ if(location.protocol==='file:'){login.classList.add('hidden');shell.classList.remove('hidden');nav.classList.remove('hidden');return;}
+ try{
+  const response=await fetch('/api/owner/status',{headers:{Accept:'application/json'},credentials:'same-origin'});
+  if(!response.ok)throw new Error('Could not verify owner access. Refresh and try again.');
+  const state=await response.json();
+  if(state.required&&!state.authenticated){
+   shell.classList.add('hidden');nav.classList.add('hidden');login.classList.remove('hidden');return;
+  }
+  login.classList.add('hidden');shell.classList.remove('hidden');nav.classList.remove('hidden');
+  if(state.required)logout.classList.remove('hidden');
+  refreshStatus();
+ }catch(error){
+  shell.classList.add('hidden');nav.classList.add('hidden');login.classList.remove('hidden');
+  $('owner-login-title').textContent='Access check unavailable';
+  $('owner-login-error').textContent=error.message;
+  $('owner-login-submit').disabled=true;
+ }
+}
+$('owner-login-form').addEventListener('submit',async event=>{
+ event.preventDefault();const button=$('owner-login-submit'),error=$('owner-login-error');
+ button.disabled=true;button.textContent='Checking…';error.textContent='';
+ try{
+  const response=await fetch('/api/owner/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},credentials:'same-origin',body:JSON.stringify({password:$('owner-password').value})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Owner login failed.');
+  $('owner-password').value='';initializeOwnerAccess();
+ }catch(err){error.textContent=err.message;}
+ finally{button.disabled=false;button.textContent='Unlock dashboard';}
+});
+$('owner-logout').addEventListener('click',async()=>{
+ try{const response=await fetch('/api/owner/logout',{method:'POST',headers:{Accept:'application/json'},credentials:'same-origin'});if(!response.ok)throw new Error();window.location.reload();}
+ catch{$('owner-login-error').textContent='Could not log out. Please retry.';}
+});
+initializeOwnerAccess();
