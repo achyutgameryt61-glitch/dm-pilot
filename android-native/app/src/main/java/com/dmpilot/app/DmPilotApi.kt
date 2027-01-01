@@ -68,8 +68,13 @@ class DmPilotApi {
         request("/api/customer/register", "POST", JSONObject().put("email", email).put("password", password))
     }
     suspend fun logout() = withContext(Dispatchers.IO) {
-        request("/api/customer/logout", "POST", JSONObject())
-        cookies.clear()
+        try {
+            request("/api/customer/logout", "POST", JSONObject())
+        } finally {
+            // Never retain a previous customer's cookie locally if the
+            // network is unavailable while signing out.
+            cookies.clear()
+        }
     }
     suspend fun availableAccounts() = withContext(Dispatchers.IO) {
         val arr=request("/api/accounts/available").optJSONArray("accounts") ?: JSONArray()
