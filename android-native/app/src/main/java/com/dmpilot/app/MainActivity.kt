@@ -52,30 +52,37 @@ private fun PilotApp(api: DmPilotApi) {
     var instructions by remember { mutableStateOf("") }
     var automation by remember { mutableStateOf<AutomationSummary?>(null) }
 
-    fun refresh() {
-        scope.launch {
-            loading = true
-            error = null
-            try {
+    suspend fun refreshData() {
+        loading = true
+        error = null
+        try {
+            status = api.status()
+            accounts = api.availableAccounts()
+            // A fresh native owner session does not inherit the browser's
+            // Instagram selection. Select the only active account automatically.
+            if (status?.connected != true && accounts.size == 1) {
+                api.selectAccount(accounts.single().id)
                 status = api.status()
-                accounts = api.availableAccounts()
-                // A fresh native owner session does not inherit the browser's
-                // Instagram selection. If exactly one active account exists,
-                // select it automatically so the owner is not left on a
-                // misleading "not connected" screen with a single account button.
-                if (status?.connected != true && accounts.size == 1) {
-                    api.selectAccount(accounts.single().id)
-                    status = api.status()
-                }
-                if (status?.connected == true) {
-                    inbox = api.inbox()
-                    analytics = api.analytics()
-                    instructions = api.instructions()
-                    automation = api.automation()
-                }
-            } catch (e: Exception) { error = e.message ?: "Could not load DM Pilot." }
-            finally { loading = false }
+            }
+            if (status?.connected == true) {
+                inbox = api.inbox()
+                analytics = api.analytics()
+                instructions = api.instructions()
+                automation = api.automation()
+            } else {
+                inbox = emptyList()
+                analytics = null
+                automation = null
+            }
+        } catch (e: Exception) {
+            error = e.message ?: "Could not load DM Pilot."
+        } finally {
+            loading = false
         }
+    }
+
+    fun refresh() {
+        scope.launch { refreshData() }
     }
 
     if (!loggedIn) {
@@ -83,7 +90,7 @@ private fun PilotApp(api: DmPilotApi) {
             scope.launch {
                 loading = true
                 error = null
-                try { api.login(password); loggedIn = true; refresh() }
+                try { api.login(password); loggedIn = true; refreshData() }
                 catch (e: Exception) { error = e.message ?: "Login failed." }
                 finally { loading = false }
             }
@@ -92,7 +99,7 @@ private fun PilotApp(api: DmPilotApi) {
         Scaffold(containerColor = Ink, bottomBar = {
             NavigationBar(containerColor = Panel) {
                 listOf("Home", "Inbox", "Analytics", "Settings").forEach { item ->
-                    NavigationBarItem(selected = page == item, onClick = { page = item }, icon = {
+                    NavigationBarItem(selected = page == item, onClick = { page = item; refresh() }, icon = {
                         Icon(when(item) { "Inbox" -> Icons.AutoMirrored.Filled.Chat; "Analytics" -> Icons.Default.Analytics; "Settings" -> Icons.Default.Settings; else -> Icons.Default.Home }, contentDescription = item)
                     }, label = { Text(item) })
                 }
@@ -101,7 +108,7 @@ private fun PilotApp(api: DmPilotApi) {
             Column(Modifier.fillMaxSize().background(Ink).padding(padding).padding(18.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column { Text("DM PILOT", color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 2.sp); Text("INSTAGRAM AUTOMATION", color = Muted, fontSize = 10.sp) }
-                    TextButton(onClick = { refresh() }) { Text("Refresh") }
+                    TextButton(onClick = { refresh() }, enabled = !loading) { Text("Refresh") }
                 }
                 Spacer(Modifier.height(18.dp))
                 error?.let { Text(it, color = Color(0xFFFF8B8B)) }
@@ -110,14 +117,14 @@ private fun PilotApp(api: DmPilotApi) {
                     "Inbox" -> InboxScreen(inbox)
                     "Analytics" -> AnalyticsScreen(analytics)
                     "Settings" -> SettingsScreen(instructions, { instructions = it }, automation, loading, {
-                        scope.launch { loading = true; try { api.saveInstructions(instructions); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
+                        scope.launch { try { api.saveInstructions(instructions); refreshData() } catch(e: Exception) { error = e.message ?: "Could not save instructions."; loading = false } }
                     }, { enable ->
-                        scope.launch { loading = true; try { if(enable) api.enableAutomation() else api.disableAutomation(); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
+                        scope.launch { try { if(enable) api.enableAutomation() else api.disableAutomation(); refreshData() } catch(e: Exception) { error = e.message ?: "Could not update automation."; loading = false } }
                     }, {
                         scope.launch { loading = true; try { api.logout(); loggedIn = false; password = ""; status = null; inbox = emptyList(); automation = null; analytics = null; accounts = emptyList() } catch(e: Exception) { error = e.message } finally { loading = false } }
                     })
                     else -> HomeScreen(status, automation, inbox.size, accounts) { accountId ->
-                        scope.launch { loading = true; try { api.selectAccount(accountId); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
+                        scope.launch { try { api.selectAccount(accountId); refreshData() } catch(e: Exception) { error = e.message ?: "Could not select account."; loading = false } }
                     }
                 }
             }
