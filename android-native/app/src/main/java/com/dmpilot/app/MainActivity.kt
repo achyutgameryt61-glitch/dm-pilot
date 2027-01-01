@@ -58,6 +58,15 @@ private fun PilotApp(api: DmPilotApi) {
         scope.launch {
             loading = true
             error = null
+            // Clear the previous account's private view before loading the
+            // newly selected account. A failed request must not leave stale
+            // inbox or analytics visible under the new account selection.
+            status = null
+            inbox = emptyList()
+            analytics = null
+            instructions = ""
+            automation = null
+            accounts = emptyList()
             try {
                 status = api.status()
                 accounts = api.availableAccounts()
@@ -135,7 +144,29 @@ private fun PilotApp(api: DmPilotApi) {
                     }, { enable ->
                         scope.launch { loading = true; try { if(enable) api.enableAutomation() else api.disableAutomation(); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
                     }, {
-                        scope.launch { loading = true; try { api.logout(); loggedIn = false; email = ""; password = ""; authMode = "customer"; status = null; inbox = emptyList(); automation = null; analytics = null; accounts = emptyList() } catch(e: Exception) { error = e.message } finally { loading = false } }
+                        scope.launch {
+                            loading = true
+                            try {
+                                api.logout()
+                            } catch(e: Exception) {
+                                error = e.message ?: "Server sign-out could not be confirmed."
+                            } finally {
+                                // Clear the private workspace from the UI even
+                                // when the server cannot be reached.
+                                loggedIn = false
+                                email = ""
+                                password = ""
+                                authMode = "customer"
+                                status = null
+                                inbox = emptyList()
+                                automation = null
+                                analytics = null
+                                instructions = ""
+                                accounts = emptyList()
+                                page = "Home"
+                                loading = false
+                            }
+                        }
                     })
                     else -> HomeScreen(status, automation, inbox.size, accounts) { accountId ->
                         scope.launch { loading = true; try { api.selectAccount(accountId); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
