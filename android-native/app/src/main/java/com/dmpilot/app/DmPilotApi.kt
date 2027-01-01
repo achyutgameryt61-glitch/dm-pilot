@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+data class InstagramAccountOption(val id:String, val username:String?)
 data class DashboardStatus(val connected:Boolean, val username:String?)
 data class InboxMessage(val sender:String, val text:String, val time:String)
 data class AnalyticsSummary(val received:Int, val replied:Int)
@@ -46,6 +47,13 @@ class DmPilotApi {
     }
 
     suspend fun login(password:String) = withContext(Dispatchers.IO) { request("/api/owner/login", "POST", JSONObject().put("password", password)) }
+    suspend fun availableAccounts() = withContext(Dispatchers.IO) {
+        val arr=request("/api/accounts/available").optJSONArray("accounts") ?: JSONArray()
+        (0 until arr.length()).map { i -> arr.getJSONObject(i).let { InstagramAccountOption(it.optString("id"), it.optString("username").takeIf { name -> name.isNotBlank() && name!="null" }) } }
+    }
+    suspend fun selectAccount(id:String) = withContext(Dispatchers.IO) {
+        request("/api/accounts/select", "POST", JSONObject().put("accountId", id))
+    }
     suspend fun status() = withContext(Dispatchers.IO) {
         val j=request("/api/status")
         DashboardStatus(j.optBoolean("connected"), j.optString("username").takeIf { it.isNotBlank() && it!="null" })
