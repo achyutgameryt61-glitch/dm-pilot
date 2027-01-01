@@ -48,7 +48,7 @@ async function processOne() {
     reply = await generateInstagramReply({ incomingText: item.messageText, replyInstructions: item.account.replyInstructions });
   } catch (error) {
     const result = await retryWebhookMessage(item.id, item.attempts, error, maxAttempts);
-    console.error('DM AI generation failed:', result?.status || 'unknown');
+    console.error('DM AI generation failed:', JSON.stringify({ status: result?.status || 'unknown', providerStatus: error?.providerStatus || null, message: String(error?.message || 'Unknown AI error').slice(0, 300) }));
     return true;
   }
   // Recheck after AI generation so the 24-hour window cannot expire before send reservation.
