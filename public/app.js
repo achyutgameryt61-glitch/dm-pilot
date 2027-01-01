@@ -119,28 +119,35 @@ window.addEventListener('storage',event=>{
  if(event.key===authChangeKey)window.location.reload();
 });
 let authMode='login';
+let pendingPasswordResetToken=null;
 function setAuthMode(mode){
  clearLoginPasswords();
+ if(mode!=='reset')pendingPasswordResetToken=null;
  authMode=mode;
- const owner=mode==='owner',register=mode==='register';
+ const owner=mode==='owner',register=mode==='register',reset=mode==='reset';
  $('customer-fields').classList.toggle('hidden',owner);
- $('legacy-owner-field').classList.toggle('hidden',!owner);
+ $('legacy-owner-field').classList.toggle('hidden',!owner||reset);
+ $('customer-email-label').classList.toggle('hidden',reset);
+ $('customer-email').classList.toggle('hidden',reset);
+ $('customer-password-label').textContent=reset?'New password':'Password';
+ $('customer-password').setAttribute('autocomplete',reset?'new-password':'current-password');
  $('workspace-name-label').classList.toggle('hidden',!register);
  $('customer-workspace').classList.toggle('hidden',!register);
- $('customer-email').required=!owner;
+ $('customer-email').required=!owner&&!reset;
  $('customer-password').required=!owner;
  $('owner-password').required=owner;
- $('owner-login-title').textContent=owner?'Owner login':register?'Create your DM Pilot account':'Welcome to DM Pilot';
- $('owner-login-description').textContent=owner?'Use the existing private installation owner password.':register?'Create your own private workspace. Your Instagram accounts and messages will be isolated from other customers.':'Sign in to your private workspace. Your Instagram accounts and messages stay separate from other customers.';
- $('customer-login-submit').textContent=owner?'Unlock dashboard':register?'Create account':'Sign in';
- $('customer-mode-switch').textContent=register?'Already have an account? Sign in':'Create a customer account';
+ $('owner-login-title').textContent=owner?'Owner login':register?'Create your DM Pilot account':reset?'Choose a new password':'Welcome to DM Pilot';
+ $('owner-login-description').textContent=owner?'Use the existing private installation owner password.':register?'Create your own private workspace. Your Instagram accounts and messages will be isolated from other customers.':reset?'Enter a new password for your DM Pilot account.':'Sign in to your private workspace. Your Instagram accounts and messages stay separate from other customers.';
+ $('customer-login-submit').textContent=owner?'Unlock dashboard':register?'Create account':reset?'Set new password':'Sign in';
+ $('customer-mode-switch').textContent=register?'Already have an account? Sign in':reset?'Back to sign in':'Create a customer account';
  $('customer-mode-switch').classList.toggle('hidden',owner);
- $('forgot-password').classList.toggle('hidden',owner||register||mode==='reset');
- $('resend-verification').classList.toggle('hidden',owner||register||mode==='reset');
+ $('forgot-password').classList.toggle('hidden',owner||register||reset);
+ $('resend-verification').classList.toggle('hidden',owner||register||reset);
+ $('legacy-owner-switch').classList.toggle('hidden',reset);
  $('legacy-owner-switch').textContent=owner?'Back to customer login':'Existing installation owner? Use owner login';
  $('owner-login-error').textContent='';
 }
-$('customer-mode-switch').addEventListener('click',()=>setAuthMode(authMode==='register'?'login':'register'));
+$('customer-mode-switch').addEventListener('click',()=>setAuthMode(authMode==='register'||authMode==='reset'?'login':'register'));
 $('legacy-owner-switch').addEventListener('click',()=>setAuthMode(authMode==='owner'?'login':'owner'));
 $('customer-login-form').addEventListener('submit',async event=>{
  event.preventDefault();
@@ -159,11 +166,20 @@ $('customer-login-form').addEventListener('submit',async event=>{
    error.textContent=data.message||'Check your email for a verification link.';
    clearLoginPasswords();return;
   }
+  if(authMode==='reset'){
+   if(!pendingPasswordResetToken)throw new Error('This password reset link is missing or expired. Request a new one.');
+   const response=await fetch('/api/customer/password-reset/complete',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token:pendingPasswordResetToken,password})});
+   const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not reset your password.');
+   pendingPasswordResetToken=null;
+   setAuthMode('login');
+   error.textContent=data.message||'Password updated. Sign in with your new password.';
+   return;
+  }
   const response=await fetch('/api/customer/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email,password})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Sign in failed.');
   clearLoginPasswords();broadcastAuthChange();window.location.reload();
  }catch(err){error.textContent=err.message==='Failed to fetch'?'Could not reach DM Pilot. Check your connection.':err.message;}
- finally{button.disabled=false;button.textContent=authMode==='owner'?'Unlock dashboard':authMode==='register'?'Create account':'Sign in';}
+ finally{button.disabled=false;button.textContent=authMode==='owner'?'Unlock dashboard':authMode==='register'?'Create account':authMode==='reset'?'Set new password':'Sign in';}
 });
 $('resend-verification').addEventListener('click',async()=>{
  const email=$('customer-email').value.trim();
@@ -199,14 +215,9 @@ async function processAccountLink(){
   history.replaceState(null,'',location.pathname);
  }
  if(resetToken){
-  setAuthMode('login');
-  const password=window.prompt('Enter a new password (at least 12 characters):');
-  if(password){
-   try{
-    const response=await fetch('/api/customer/password-reset/complete',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token:resetToken,password})});
-    const data=await response.json();$('owner-login-error').textContent=data.message||data.error||'Password reset complete.';if(response.ok)broadcastAuthChange();
-   }catch{$('owner-login-error').textContent='Could not reset your password. Please try again.';}
-  }
+  pendingPasswordResetToken=resetToken;
+  setAuthMode('reset');
+  $('owner-login-error').textContent='Choose a new password with at least 12 characters.';
   history.replaceState(null,'',location.pathname);
  }
 }
