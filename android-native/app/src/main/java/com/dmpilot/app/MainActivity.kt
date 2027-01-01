@@ -108,6 +108,10 @@ private fun PilotApp(api: DmPilotApi) {
                             val result = api.requestPasswordReset(email.trim())
                             error = result.optString("message", "If the account exists, a password reset link will be sent.")
                         }
+                        "resend" -> {
+                            val result = api.resendVerificationEmail(email.trim())
+                            error = result.optString("message", "If the account is awaiting verification, a new link will be sent.")
+                        }
                         "owner" -> {
                             api.loginOwner(password)
                             loggedIn = true
@@ -236,7 +240,7 @@ private fun LoginScreen(
                 }
             }
         )
-        error?.let { Text(it, color = if ((registerMode && it.startsWith("If this email")) || (resetMode && it.startsWith("If the account"))) Color(0xFF72D6A0) else Color(0xFFFF8B8B), modifier = Modifier.padding(top = 8.dp)) }
+        error?.let { Text(it, color = if ((registerMode && it.startsWith("If this email")) || (resetMode && it.startsWith("If the account")) || it.startsWith("If the account is awaiting verification")) Color(0xFF72D6A0) else Color(0xFFFF8B8B), modifier = Modifier.padding(top = 8.dp)) }
         Spacer(Modifier.height(14.dp))
         Button(
             onClick = { onSubmit(mode) },
@@ -249,6 +253,15 @@ private fun LoginScreen(
             if (!registerMode && !resetMode) {
                 TextButton(onClick = { onMode("reset") }, modifier = Modifier.fillMaxWidth()) {
                     Text("Forgot password?")
+                }
+            }
+            if (!registerMode && !resetMode) {
+                TextButton(
+                    onClick = { onSubmit("resend") },
+                    enabled = !loading && email.contains("@"),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Resend verification email")
                 }
             }
             TextButton(onClick = { onMode(if(registerMode || resetMode) "customer" else "register") }, modifier = Modifier.fillMaxWidth()) {
