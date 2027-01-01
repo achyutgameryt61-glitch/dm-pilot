@@ -1,0 +1,86 @@
+package com.dmpilot.app
+
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import org.json.JSONArray
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+data class InstagramAccountOption(val id:String, val username:String?)
+data class DashboardStatus(val connected:Boolean, val username:String?, val accountId:String?)
+data class InboxMessage(val sender:String, val text:String, val time:String)
+data class AnalyticsSummary(val received:Int, val replied:Int)
+data class ReadinessCheck(val label:String, val ready:Boolean)
+data class AutomationSummary(val enabled:Boolean, val canEnable:Boolean, val summary:String, val checks:List<ReadinessCheck>)
+
+class DmPilotApi {
+    private val base = BuildConfig.API_BASE_URL.trimEnd('/')
+    private val cookies = object : CookieJar {
+        private val jar = ConcurrentHashMap<String, List<Cookie>>()
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) { jar[url.host] = cookies }
+        override fun loadForRequest(url: HttpUrl): List<Cookie> = jar[url.host]?.filter { it.expiresAt > System.currentTimeMillis() } ?: emptyList()
+        fun clear() { jar.clear() }
+    }
+    private val client = OkHttpClient.Builder().cookieJar(cookies).connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+
+    private fun request(path:String, method:String="GET", body:JSONObject?=null): JSONObject {
+        val builder = Request.Builder().url(base + path)
+            .header("Accept", "application/json")
+            .header("Origin", base)
+            .header("Sec-Fetch-Site", "same-origin")
+        if(method == "POST") builder.post((body ?: JSONObject()).toString().toRequestBody(jsonType))
+        val response = client.newCall(builder.build()).execute()
+        val text = response.body?.string().orEmpty()
+        if(!response.isSuccessful) {
+            val message = try { JSONObject(text).optString("error", "Request failed (" + response.code + ")") } catch(_:Exception) { "Request failed (" + response.code + ")" }
+            throw IOException(message)
+        }
+        return if(text.isBlank()) JSONObject() else JSONObject(text)
+    }
+
+    suspend fun login(password:String) = withContext(Dispatchers.IO) { request("/api/owner/login", "POST", JSONObject().put("password", password)) }
+    suspend fun logout() = withContext(Dispatchers.IO) {
+        request("/api/owner/logout", "POST", JSONObject())
+        cookies.clear()
+    }
+    suspend fun availableAccounts() = withContext(Dispatchers.IO) {
+        val arr=request("/api/accounts/available").optJSONArray("accounts") ?: JSONArray()
+        (0 until arr.length()).map { i -> arr.getJSONObject(i).let { InstagramAccountOption(it.optString("id"), it.optString("username").takeIf { name -> name.isNotBlank() && name!="null" }) } }
+    }
+    suspend fun selectAccount(id:String) = withContext(Dispatchers.IO) {
+        request("/api/accounts/select", "POST", JSONObject().put("accountId", id))
+    }
+    suspend fun status() = withContext(Dispatchers.IO) {
+        val j=request("/api/status")
+        DashboardStatus(j.optBoolean("connected"), j.optString("username").takeIf { it.isNotBlank() && it!="null" }, j.optString("accountId").takeIf { it.isNotBlank() && it!="null" })
+    }
+    suspend fun inbox() = withContext(Dispatchers.IO) {
+        val j=request("/api/inbox?limit=50")
+        val arr=j.optJSONArray("messages") ?: JSONArray()
+        (0 until arr.length()).map { i -> val m=arr.getJSONObject(i); InboxMessage(m.optString("senderId","Instagram user"),m.optString("text",""),m.optString("receivedAt","")) }
+    }
+    suspend fun analytics() = withContext(Dispatchers.IO) {
+        val j=request("/api/analytics").optJSONObject("analytics") ?: JSONObject()
+        AnalyticsSummary(j.optInt("totalMessages"), j.optInt("totalReplies"))
+    }
+    suspend fun instructions() = withContext(Dispatchers.IO) { request("/api/instructions").optString("instructions", "") }
+    suspend fun saveInstructions(value:String) = withContext(Dispatchers.IO) { request("/api/instructions", "POST", JSONObject().put("instructions", value)) }
+    suspend fun enableAutomation() = withContext(Dispatchers.IO) { request("/api/automation/enable", "POST", JSONObject()) }
+    suspend fun disableAutomation() = withContext(Dispatchers.IO) { request("/api/automation/disable", "POST", JSONObject()) }
+    suspend fun automation() = withContext(Dispatchers.IO) {
+        val r=request("/api/automation/status").optJSONObject("readiness") ?: JSONObject()
+        val raw=r.optJSONArray("checks") ?: JSONArray()
+        val checks=(0 until raw.length()).map { i -> raw.getJSONObject(i).let { ReadinessCheck(it.optString("label"),it.optBoolean("ready")) } }
+        AutomationSummary(r.optBoolean("automationEnabled"),r.optBoolean("canEnable"),r.optString("summary"),checks)
+    }
+}

@@ -17,7 +17,7 @@ import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAc
 import { generateInstagramReply } from './lib/ai-reply.js';
 import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from './lib/instagram-send.js';
 import { subscribeInstagramAccountToMessages } from './lib/meta-webhooks.js';
-import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, getAccountSettings, getAccountAnalytics, getAccountInboxMessages, deactivateInstagramAccount, enqueueIncomingInstagramMessage, reserveOneOffTestReply, failWebhookMessageSend, completeWebhookMessage, getWorkerHeartbeat, getAccountAutomationProof } from './lib/account-store.js';
+import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, getAccountSettings, getAccountAnalytics, getAccountInboxMessages, deactivateInstagramAccount, enqueueIncomingInstagramMessage, reserveOneOffTestReply, failWebhookMessageSend, completeWebhookMessage, getWorkerHeartbeat, getAccountAutomationProof, listActiveInstagramAccounts } from './lib/account-store.js';
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -292,13 +292,24 @@ app.get('/auth/meta/callback', async (req, res) => {
   }
 });
 
+app.get('/api/accounts/available', requireSameOrigin, async (req, res) => {
+  try {
+    const accounts = await listActiveInstagramAccounts();
+    return res.json({ ok: true, accounts });
+  } catch (error) {
+    console.error('Listing connected Instagram accounts failed:', error.message);
+    return res.status(503).json({ ok: false, error: 'Could not load connected Instagram accounts.' });
+  }
+});
+
 app.post('/api/accounts/select', requireSameOrigin, async (req, res) => {
   const accountId = String(req.body.accountId || '');
-  const account = (req.session.igAccounts || []).find((item) => item.id === accountId);
-  if (!account) return res.status(403).json({ ok: false, error: 'Choose an account shared in this login session.' });
   try {
+    // The native owner app has its own owner-authenticated session and does
+    // not inherit the browser's OAuth session. Verify the account is still an
+    // active installation asset in the single-owner database before selecting.
     const stored = await getInstagramAccount(accountId);
-    if (!stored) return res.status(404).json({ ok: false, error: 'This Instagram account is no longer connected.' });
+    if (!stored) return res.status(404).json({ ok: false, error: 'This Instagram account is no longer connected or available to this installation.' });
     req.session.igAccountId = accountId;
     req.session.igUsername = stored.username;
     await saveSession(req);
