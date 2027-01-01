@@ -9,6 +9,7 @@ import {
   getCustomerSessionIdentity,
   requestCustomerPasswordReset,
   requestCustomerEmailVerification,
+  deletePendingCustomerRegistration,
   resetCustomerPassword,
   consumeCustomerAuthRateLimit
 } from '../lib/customer-accounts.js';
@@ -66,6 +67,7 @@ test('customer registration requires email verification and password reset revok
 
     const resentVerification = await requestCustomerEmailVerification(email);
     assert.ok(resentVerification?.token);
+    assert.equal(await deletePendingCustomerRegistration(registration.userId, registration.verificationToken), false);
     assert.equal(await verifyCustomerEmail(registration.verificationToken), false);
     assert.equal(await verifyCustomerEmail(resentVerification.token), true);
     assert.equal(await verifyCustomerEmail(resentVerification.token), false);
