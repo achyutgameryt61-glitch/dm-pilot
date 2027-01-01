@@ -149,6 +149,20 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     });
     assert.equal(guessedMessageA.response.status, 409);
 
+    // Invalid reset tokens must be rate-limited before password hashing.
+    for (let index = 0; index < 10; index += 1) {
+      const invalidReset = await request('/api/customer/password-reset/complete', {
+        method: 'POST',
+        body: { token: 'invalid-reset-token', password: 'new-password-12345' }
+      });
+      assert.equal(invalidReset.response.status, 400);
+    }
+    const throttledReset = await request('/api/customer/password-reset/complete', {
+      method: 'POST',
+      body: { token: 'invalid-reset-token', password: 'new-password-12345' }
+    });
+    assert.equal(throttledReset.response.status, 429);
+
     const logoutA = await request('/api/customer/logout', { method: 'POST', cookie: cookieA });
     assert.equal(logoutA.response.status, 200);
     const afterLogout = await request('/api/accounts/available', { cookie: cookieA });
