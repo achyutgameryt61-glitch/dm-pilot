@@ -13,7 +13,8 @@ import kotlinx.coroutines.withContext
 
 data class InstagramAccountOption(val id:String, val username:String?)
 data class DashboardStatus(val connected:Boolean, val username:String?, val accountId:String?)
-data class InboxMessage(val sender:String, val text:String, val time:String)
+data class InboxMessage(val id:String, val sender:String, val text:String, val time:String)
+data class InboxPage(val messages:List<InboxMessage>, val hasMore:Boolean, val nextCursor:String?)
 data class AnalyticsSummary(val received:Int, val replied:Int)
 data class ReadinessCheck(val label:String, val ready:Boolean)
 data class AutomationSummary(val enabled:Boolean, val canEnable:Boolean, val summary:String, val checks:List<ReadinessCheck>)
@@ -72,10 +73,28 @@ class DmPilotApi {
         val j=request("/api/status")
         DashboardStatus(j.optBoolean("connected"), j.optString("username").takeIf { it.isNotBlank() && it!="null" }, j.optString("accountId").takeIf { it.isNotBlank() && it!="null" })
     }
-    suspend fun inbox() = withContext(Dispatchers.IO) {
-        val j=request("/api/inbox?limit=50")
+    suspend fun inbox(before:String? = null) = withContext(Dispatchers.IO) {
+        val path = if (before.isNullOrBlank()) {
+            "/api/inbox?limit=50"
+        } else {
+            "/api/inbox?limit=50&before=" + java.net.URLEncoder.encode(before, "UTF-8")
+        }
+        val j=request(path)
         val arr=j.optJSONArray("messages") ?: JSONArray()
-        (0 until arr.length()).map { i -> val m=arr.getJSONObject(i); InboxMessage(m.optString("senderId","Instagram user"),m.optString("text",""),m.optString("receivedAt","")) }
+        val messages=(0 until arr.length()).map { i ->
+            val m=arr.getJSONObject(i)
+            InboxMessage(
+                m.optString("id"),
+                m.optString("senderId","Instagram user"),
+                m.optString("text",""),
+                m.optString("receivedAt","")
+            )
+        }
+        InboxPage(
+            messages = messages,
+            hasMore = j.optBoolean("hasMore"),
+            nextCursor = j.optString("nextCursor").takeIf { it.isNotBlank() && it!="null" }
+        )
     }
     suspend fun analytics() = withContext(Dispatchers.IO) {
         val j=request("/api/analytics").optJSONObject("analytics") ?: JSONObject()
