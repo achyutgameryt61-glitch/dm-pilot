@@ -135,8 +135,8 @@ function setAuthMode(mode){
  $('customer-login-submit').textContent=owner?'Unlock dashboard':register?'Create account':'Sign in';
  $('customer-mode-switch').textContent=register?'Already have an account? Sign in':'Create a customer account';
  $('customer-mode-switch').classList.toggle('hidden',owner);
- $('forgot-password').classList.toggle('hidden',owner||register);
- $('resend-verification').classList.toggle('hidden',owner||register);
+ $('forgot-password').classList.toggle('hidden',owner||register||mode==='reset');
+ $('resend-verification').classList.toggle('hidden',owner||register||mode==='reset');
  $('legacy-owner-switch').textContent=owner?'Back to customer login':'Existing installation owner? Use owner login';
  $('owner-login-error').textContent='';
 }
