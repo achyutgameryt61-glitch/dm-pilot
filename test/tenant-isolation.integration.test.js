@@ -57,11 +57,11 @@ test('two customer tenants cannot list, read, configure, or reply to each other 
 
     await saveTenantAccountSettings(accountA.id, String(tenantA), {
       replyInstructions: 'Private instructions for A.',
-      automationEnabled: false
+      automationEnabled: true
     });
     await saveTenantAccountSettings(accountB.id, String(tenantB), {
       replyInstructions: 'Private instructions for B.',
-      automationEnabled: false
+      automationEnabled: true
     });
     assert.equal((await getTenantAccountSettings(accountA.id, String(tenantA))).replyInstructions, 'Private instructions for A.');
     assert.equal((await getTenantAccountSettings(accountA.id, String(tenantB))).replyInstructions, '');
