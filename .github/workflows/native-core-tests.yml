@@ -47,7 +47,10 @@ jobs:
         with:
           node-version: 20
       - name: Generate ephemeral test encryption key
-        run: echo "TOKEN_ENCRYPTION_KEY=$(node -e \"process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))\")" >> "$GITHUB_ENV"
+        shell: bash
+        run: |
+          key="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
+          echo "TOKEN_ENCRYPTION_KEY=$key" >> "$GITHUB_ENV"
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Audit production dependencies
