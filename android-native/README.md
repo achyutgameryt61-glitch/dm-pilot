@@ -10,7 +10,7 @@ Real Kotlin + Jetpack Compose Android application; not a WebView wrapper.
 - Session cookie is not persisted between app launches in this first iteration.
 
 ## Build
-Open this directory as an Android Gradle project, or use the native Android GitHub Actions workflow.
+Open this directory as an Android Gradle project, or use the native Android GitHub Actions workflow. The API origin defaults to the current DM Pilot service and can be changed with `-PDM_PILOT_API_BASE_URL=https://your-service.example`.
 
 ## Before release
 - Persist the owner session only using Android Keystore-backed encryption, with expiry and logout/revocation behavior.
