@@ -47,10 +47,24 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
     const queued = await enqueueIncomingInstagramMessage(message);
     assert.equal(queued.status, 'queued');
     assert.equal((await enqueueIncomingInstagramMessage(message)).status, 'duplicate');
+    const followup = {
+      ...message,
+      eventKey: `integration-followup:${randomUUID()}`,
+      text: 'And here is my second quick message.'
+    };
+    assert.equal((await enqueueIncomingInstagramMessage(followup)).status, 'queued');
+    // The worker waits for a short quiet period so rapid messages can be grouped.
+    await getPool().query(
+      "UPDATE webhook_inbox SET received_at = NOW() - INTERVAL '5 seconds' WHERE event_key = ANY($1::text[])",
+      [[message.eventKey, followup.eventKey]]
+    );
 
     const claimed = await claimNextWebhookMessage(5);
     assert.ok(claimed);
     assert.equal(claimed.eventKey, message.eventKey);
+    assert.match(claimed.batchMessageText, /Hello from the PostgreSQL integration test/);
+    assert.match(claimed.batchMessageText, /second quick message/);
+    assert.equal(claimed.batchMessageIds.length, 1);
     assert.equal(claimed.account.accessToken, 'unified-login-token-secret');
     assert.equal(claimed.account.automationEnabled, true);
 
@@ -61,13 +75,16 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
     }), true);
 
     const inbox = await getAccountInboxMessages(account.id, 10);
-    assert.equal(inbox.length, 1);
-    assert.equal(inbox[0].text, message.text);
-    assert.equal(inbox[0].responseSent, true);
-    assert.equal(inbox[0].status, 'processed');
+    assert.equal(inbox.length, 2);
+    const leader = inbox.find((item) => item.text === message.text);
+    const grouped = inbox.find((item) => item.text === followup.text);
+    assert.equal(leader.responseSent, true);
+    assert.equal(leader.status, 'processed');
+    assert.equal(grouped.responseSent, false);
+    assert.equal(grouped.status, 'processed');
 
     const analytics = await getAccountAnalytics(account.id);
-    assert.equal(analytics.totalMessages, 1);
+    assert.equal(analytics.totalMessages, 2);
     assert.equal(analytics.totalReplies, 1);
 
     // A stale worker must not reserve or complete a message after its lease
@@ -78,6 +95,7 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
       text: 'Stale worker fencing check.'
     };
     assert.equal((await enqueueIncomingInstagramMessage(staleEvent)).status, 'queued');
+    await getPool().query("UPDATE webhook_inbox SET received_at = NOW() - INTERVAL '5 seconds' WHERE event_key = $1", [staleEvent.eventKey]);
     const staleClaim = await claimNextWebhookMessage(5);
     assert.equal(staleClaim.eventKey, staleEvent.eventKey);
     await getPool().query(
@@ -101,6 +119,7 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
       text: 'Automation-disabled reservation check.'
     };
     assert.equal((await enqueueIncomingInstagramMessage(disabledEvent)).status, 'queued');
+    await getPool().query("UPDATE webhook_inbox SET received_at = NOW() - INTERVAL '5 seconds' WHERE event_key = $1", [disabledEvent.eventKey]);
     const disabledClaim = await claimNextWebhookMessage(5);
     assert.equal(disabledClaim.eventKey, disabledEvent.eventKey);
     assert.equal(await markWebhookMessageSending(disabledClaim.id, disabledClaim.attempts), false);
