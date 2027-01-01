@@ -1,36 +1,55 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
 <title>Privacy Policy - DM Pilot</title>
-<style>body{font:16px/1.65 system-ui,sans-serif;max-width:850px;margin:40px auto;padding:0 20px;color:#222}h1,h2{line-height:1.25}a{color:#5940b8}</style>
+<style>
+body{font:16px/1.65 system-ui,sans-serif;max-width:850px;margin:40px auto;padding:0 20px;color:#222}
+h1,h2{line-height:1.25}a{color:#5940b8}li{margin:.35em 0}
+</style>
 </head>
 <body>
 <h1>Privacy Policy</h1>
 <p><strong>DM Pilot</strong><br>Effective date: 1 January 2027</p>
-<p>This policy describes how the DM Pilot development project may process information when an account owner uses its Instagram connection, inbox, settings, or related backend features. The project is still under development; features and data flows may change before any public release.</p>
-<h2>Information processed</h2>
+<p>This policy describes how the DM Pilot release candidate is designed to process information when a customer creates a DM Pilot login, connects an Instagram professional account, views its inbox, or chooses to use AI-assisted replies. The service remains under development. Do not treat this page as confirmation that public multi-customer onboarding or live automation is approved or available.</p>
+
+<h2>1. Information processed</h2>
 <ul>
-<li>Instagram professional-account identifiers and usernames returned by Meta during an authorized connection.</li>
-<li>Meta access tokens required for authorized account operations.</li>
-<li>Incoming Instagram text messages, sender identifiers, message identifiers, and timestamps delivered to the configured webhook.</li>
-<li>Reply instructions and account settings entered by the account owner.</li>
-<li>Owner login sessions and limited technical information needed to operate, secure, and troubleshoot the service.</li>
+<li><strong>Customer account information:</strong> email address, password-derived hash, account status, email-verification status, workspace membership, and session/security metadata. Passwords are not stored as plain text. Verification and password-reset tokens are stored as hashes.</li>
+<li><strong>Instagram connection information:</strong> Instagram professional-account identifiers, usernames, connection status, token expiry information, and Meta access tokens needed to perform an authorized connection.</li>
+<li><strong>Messages and inbox data:</strong> eligible incoming text, sender and message identifiers, timestamps, processing status, and reply status received through the configured Meta webhook.</li>
+<li><strong>Workspace settings:</strong> reply instructions, selected-account information, analytics derived from stored inbox records, and automation settings.</li>
+<li><strong>Security and technical information:</strong> server-side session identifiers, IP-derived rate-limiting keys, request/security events, and limited operational logs needed to protect and troubleshoot the service.</li>
 </ul>
-<h2>How information is used</h2>
-<p>Information is used to authenticate the account owner, connect the selected Instagram professional account, receive and display eligible messages, save reply instructions, and operate and secure the service. DM Pilot does not sell personal information.</p>
-<h2>AI processing</h2>
-<p>The automated-reply worker is a separate, optional server process. Automated sending is disabled by default and the current dashboard preview does not activate it. If an operator later configures and enables the worker, eligible incoming message text and the account owner's reply instructions may be sent to the configured AI provider to generate a suggested reply. The AI provider processes that information under its own terms and privacy policy. Do not enable this feature until the provider and its data-handling terms have been reviewed.</p>
-<h2>Storage and security</h2>
-<p>Configured deployments use PostgreSQL for account records, settings, sessions, and the durable inbox. Meta access tokens are encrypted at rest using AES-256-GCM. Session cookies are HTTP-only and use secure transport settings in production. These safeguards reduce risk but cannot guarantee absolute security. The operator is responsible for securing the database, encryption key, application secrets, hosting account, and backups.</p>
-<h2>Third-party services</h2>
-<p>DM Pilot relies on Meta/Instagram for account authorization and messaging. If the optional AI worker is configured and enabled, it also relies on the selected AI provider. Hosting and database providers may process information to operate the service. Each provider's own terms and privacy policy apply. DM Pilot is not affiliated with or endorsed by Meta.</p>
-<h2>Retention and deletion</h2>
-<p>Account records and inbox history may remain in the configured database until the operator deletes them or removes the database. Disconnecting an Instagram account deactivates its connection in the current implementation; it should not be assumed to erase all historical inbox records or backups. For access, correction, or deletion requests, use the instructions on our <a href="/data-deletion.html">Data Deletion Instructions</a> page. Requests may require verification and will be handled subject to applicable law and technical backup-retention limits.</p>
-<h2>Children and eligibility</h2>
-<p>DM Pilot is not intended to bypass the minimum age or eligibility requirements of Instagram, Meta, AI providers, or applicable law. Users must meet the requirements that apply to the services they use.</p>
-<h2>Changes</h2>
-<p>This policy may be updated as the project develops. The effective date above indicates the latest revision.</p>
-<h2>Contact</h2>
+
+<h2>2. How information is used</h2>
+<p>Information is used to create and protect customer logins, verify email addresses, recover accounts, maintain separate customer workspaces, connect authorized Instagram accounts, receive and display messages, calculate inbox analytics, save settings, and operate and secure the service. The server derives the customer's workspace from the authenticated session; customers should not be able to view another workspace's Instagram accounts, messages, settings, or analytics.</p>
+<p>DM Pilot does not sell personal information. Access to information is limited to the service operator and providers needed to operate the service, subject to their respective access and security controls.</p>
+
+<h2>3. AI processing and automated replies</h2>
+<p>When the AI feature is used, eligible incoming message text and the connected account's reply instructions may be sent to the AI provider configured for that deployment to generate a reply. The AI provider processes that information under its own terms and privacy policy. The exact provider may depend on the deployment configuration. Review that provider's data-handling terms before enabling AI processing.</p>
+<p>Automated Instagram sending is controlled separately from AI generation and is disabled by default. A customer must complete the account-readiness checks and explicitly enable automation. The operator or customer should monitor generated replies and pause automation when needed. AI output can be inaccurate or inappropriate.</p>
+
+<h2>4. Email and other third-party services</h2>
+<p>DM Pilot uses an email-delivery provider (currently Resend in the release-candidate implementation) to send account-verification and password-reset messages. That provider receives the recipient email address and the email content, including a one-time link. Meta/Instagram processes account authorization, webhook delivery, and message sending. Hosting, database, and configured AI providers may also process information to provide their services.</p>
+<p>Each provider is independent and subject to its own terms and privacy practices. DM Pilot is not affiliated with or endorsed by Meta.</p>
+
+<h2>5. Storage and security</h2>
+<p>The release-candidate backend uses PostgreSQL for customer accounts, workspace membership, sessions, connected-account records, settings, and inbox history. Customer passwords are stored as scrypt-derived hashes. One-time verification and reset tokens are stored as hashes and expire. Meta access tokens are encrypted at rest using AES-256-GCM. Production session cookies are configured for HTTP-only and secure transport, and private API responses are marked not to be cached.</p>
+<p>These measures reduce risk but cannot guarantee absolute security. The operator must protect the database, encryption key, application secrets, hosting account, and backups. Never share your DM Pilot password, one-time email link, Instagram password, or access credentials.</p>
+
+<h2>6. Retention and deletion</h2>
+<p>Inbox records are stored in the configured database and do not currently have an automatic application-level history limit. Disconnecting an Instagram account deactivates that connection; it does not automatically erase historical inbox messages, customer account records, or copies in backups. Data may remain until a verified deletion request is processed or the operator removes the relevant database records, subject to legal and security requirements.</p>
+<p>For access, correction, or deletion requests, use the instructions on the <a href="/data-deletion.html">Data Deletion Instructions</a> page. Requests may require identity or account-ownership verification. Backup copies may remain until they expire or are securely removed under the hosting provider's retention process.</p>
+
+<h2>7. Eligibility</h2>
+<p>Users must meet the minimum age and eligibility requirements that apply to Instagram, Meta, any configured AI provider, and applicable law. DM Pilot must not be used to bypass those requirements.</p>
+
+<h2>8. Changes and contact</h2>
+<p>This policy may change as the service develops. The effective date above indicates the latest revision. This draft should be reviewed and adapted to the actual operating entity, providers, retention practices, and applicable legal requirements before public customer onboarding.</p>
 <p>Privacy questions or requests: <a href="mailto:echoframe1121@gmail.com">echoframe1121@gmail.com</a></p>
-</body></html>
+<p><a href="/terms.html">Terms of Service</a> · <a href="/data-deletion.html">Data Deletion Instructions</a></p>
+</body>
+</html>
