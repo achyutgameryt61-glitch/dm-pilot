@@ -134,6 +134,21 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     });
     assert.equal(guessedA.response.status, 404);
 
+    const selectedB = await request('/api/accounts/select', {
+      method: 'POST', cookie: cookieB, body: { accountId: 'http-b-' + suffix }
+    });
+    assert.equal(selectedB.response.status, 200);
+    cookieB = selectedB.cookie || cookieB;
+    const inboxForB = await request('/api/inbox?limit=20', { cookie: cookieB });
+    assert.equal(inboxForB.response.status, 200);
+    assert.equal(inboxForB.data.messages.length, 1);
+    assert.equal(inboxForB.data.messages[0].text, 'Private HTTP message B');
+    assert.doesNotMatch(JSON.stringify(inboxForB.data), /Private HTTP message A/);
+    const guessedMessageA = await request(`/api/inbox/${inboxA.inboxId}/test-reply`, {
+      method: 'POST', cookie: cookieB, body: {}
+    });
+    assert.equal(guessedMessageA.response.status, 409);
+
     const logoutA = await request('/api/customer/logout', { method: 'POST', cookie: cookieA });
     assert.equal(logoutA.response.status, 200);
     const afterLogout = await request('/api/accounts/available', { cookie: cookieA });
