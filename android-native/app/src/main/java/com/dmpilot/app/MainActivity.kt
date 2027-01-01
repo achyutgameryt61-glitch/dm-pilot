@@ -223,7 +223,7 @@ private fun LoginScreen(
             singleLine = true,
             visualTransformation = PasswordVisualTransformation()
         )
-        error?.let { Text(it, color = if(registerMode && it.startsWith("If this email")) Color(0xFF72D6A0) else Color(0xFFFF8B8B), modifier = Modifier.padding(top = 8.dp)) }
+        error?.let { Text(it, color = if ((registerMode && it.startsWith("If this email")) || (resetMode && it.startsWith("If the account"))) Color(0xFF72D6A0) else Color(0xFFFF8B8B), modifier = Modifier.padding(top = 8.dp)) }
         Spacer(Modifier.height(14.dp))
         Button(
             onClick = { onSubmit(mode) },
