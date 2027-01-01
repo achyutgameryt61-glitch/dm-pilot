@@ -172,12 +172,14 @@ async function initializeOwnerAccess(){
   const customerResponse=await fetch('/api/customer/status',{headers:{Accept:'application/json'},credentials:'same-origin'});
   const customerState=customerResponse.ok?await customerResponse.json():{authenticated:false};
   if(customerState.authenticated){
+   $('claim-legacy-workspace').classList.add('hidden');
    login.classList.add('hidden');shell.classList.remove('hidden');nav.classList.remove('hidden');logout.classList.remove('hidden');
    refreshStatus();return;
   }
   const ownerResponse=await fetch('/api/owner/status',{headers:{Accept:'application/json'},credentials:'same-origin'});
   const ownerState=ownerResponse.ok?await ownerResponse.json():{required:true,authenticated:false};
   if(ownerState.required&&ownerState.authenticated){
+   $('claim-legacy-workspace').classList.remove('hidden');
    login.classList.add('hidden');shell.classList.remove('hidden');nav.classList.remove('hidden');logout.classList.remove('hidden');
    refreshStatus();return;
   }
@@ -189,6 +191,18 @@ async function initializeOwnerAccess(){
   $('customer-login-submit').disabled=true;
  }
 }
+$('claim-legacy-workspace').addEventListener('click',async()=>{
+ const email=window.prompt('Email address for your personal DM Pilot login:');
+ if(!email)return;
+ const password=window.prompt('Create a password with at least 12 characters:');
+ if(!password)return;
+ try{
+  const response=await fetch('/api/customer/claim-legacy',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email,password})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Could not set up personal login.');
+  window.alert(data.message||'Check your email to verify the personal login.');
+ }catch(error){window.alert(error.message==='Failed to fetch'?'Could not reach DM Pilot. Please try again.':error.message);}
+});
 $('owner-logout').addEventListener('click',async()=>{
  try{
   const response=await fetch('/api/customer/logout',{method:'POST',headers:{Accept:'application/json'},credentials:'same-origin'});
