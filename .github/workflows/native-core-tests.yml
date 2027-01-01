@@ -55,7 +55,7 @@ jobs:
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Check JavaScript syntax
-        run: node --check server.js && node --check public/app.js && node --check lib/customer-auth.js && node --check lib/customer-accounts.js && node --check lib/customer-email.js && node --check lib/tenant-account-store.js
+        run: node --check server.js && node --check public/app.js && node --check lib/app-owner-auth.js && node --check lib/customer-auth.js && node --check lib/customer-accounts.js && node --check lib/customer-email.js && node --check lib/tenant-account-store.js
       - name: Apply database migrations
         run: npm run db:migrate
       - name: Run core and PostgreSQL integration tests
