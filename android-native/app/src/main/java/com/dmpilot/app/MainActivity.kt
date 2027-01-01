@@ -59,6 +59,14 @@ private fun PilotApp(api: DmPilotApi) {
             try {
                 status = api.status()
                 accounts = api.availableAccounts()
+                // A fresh native owner session does not inherit the browser's
+                // Instagram selection. If exactly one active account exists,
+                // select it automatically so the owner is not left on a
+                // misleading "not connected" screen with a single account button.
+                if (status?.connected != true && accounts.size == 1) {
+                    api.selectAccount(accounts.single().id)
+                    status = api.status()
+                }
                 if (status?.connected == true) {
                     inbox = api.inbox()
                     analytics = api.analytics()
