@@ -124,16 +124,16 @@ private fun PilotApp(api: DmPilotApi) {
                     "Inbox" -> InboxScreen(inbox)
                     "Analytics" -> AnalyticsScreen(analytics)
                     "Settings" -> SettingsScreen(instructions, { instructions = it }, automation, loading, {
-                        scope.launch { try { api.saveInstructions(instructions); refreshData() } catch(e: Exception) { error = e.message ?: "Could not save instructions."; loading = false } }
+                        scope.launch { loading = true; error = null; try { api.saveInstructions(instructions); refreshData() } catch(e: Exception) { error = e.message ?: "Could not save instructions."; loading = false } }
                     }, { enable ->
-                        scope.launch { try { if(enable) api.enableAutomation() else api.disableAutomation(); refreshData() } catch(e: Exception) { error = e.message ?: "Could not update automation."; loading = false } }
+                        scope.launch { loading = true; error = null; try { if(enable) api.enableAutomation() else api.disableAutomation(); refreshData() } catch(e: Exception) { error = e.message ?: "Could not update automation."; loading = false } }
                     }, {
                         scope.launch { loading = true; try { api.logout(); loggedIn = false; password = ""; status = null; inbox = emptyList(); automation = null; analytics = null; accounts = emptyList() } catch(e: Exception) { error = e.message } finally { loading = false } }
                     })
-                    else -> HomeScreen(status, automation, inbox.size, accounts, onOpenWeb = {
+                    else -> HomeScreen(status, automation, inbox.size, accounts, loading, onOpenWeb = {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.API_BASE_URL)))
                     }) { accountId ->
-                        scope.launch { try { api.selectAccount(accountId); refreshData() } catch(e: Exception) { error = e.message ?: "Could not select account."; loading = false } }
+                        scope.launch { loading = true; error = null; try { api.selectAccount(accountId); refreshData() } catch(e: Exception) { error = e.message ?: "Could not select account."; loading = false } }
                     }
                 }
             }
@@ -158,17 +158,17 @@ private fun LoginScreen(password: String, onPassword: (String) -> Unit, loading:
 }
 
 @Composable
-private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?, inboxCount: Int, accounts: List<InstagramAccountOption>, onOpenWeb: () -> Unit, onSelect: (String) -> Unit) {
+private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?, inboxCount: Int, accounts: List<InstagramAccountOption>, loading: Boolean, onOpenWeb: () -> Unit, onSelect: (String) -> Unit) {
     Text("Overview", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StatCard("Instagram", status?.username ?: "Not connected", Modifier.weight(1f))
+        StatCard("Instagram", status?.username ?: if(loading) "Checking…" else "Not connected", Modifier.weight(1f))
         StatCard("Inbox", inboxCount.toString(), Modifier.weight(1f))
     }
     StatCard("Automation", if(automation?.enabled == true) "Enabled" else "OFF", Modifier.fillMaxWidth())
     PanelCard {
         Text("Connection", color = Color.White, fontWeight = FontWeight.SemiBold)
-        Text(if(status?.connected == true) "Instagram account connected" else "No account selected in this app session.", color = Muted)
+        Text(when { status?.connected == true -> "Instagram account connected"; loading && status == null -> "Checking Instagram connection…"; accounts.isNotEmpty() -> "Choose an Instagram account for this app session."; else -> "No Instagram account is connected to this installation." }, color = Muted)
         if(accounts.isNotEmpty() && (status?.connected != true || accounts.size > 1)) {
             Text(if(status?.connected == true) "Switch Instagram account" else "Available Instagram accounts", color = Color.White, fontWeight = FontWeight.Medium)
             accounts.forEach { account ->
@@ -183,7 +183,7 @@ private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?,
             OutlinedButton(onClick = onOpenWeb, modifier = Modifier.fillMaxWidth()) { Text("Open secure web dashboard") }
         }
     }
-    PanelCard { Text("Safety status", color = Color.White, fontWeight = FontWeight.SemiBold); Text(automation?.summary ?: "Readiness information is unavailable.", color = Muted) }
+    PanelCard { Text("Safety status", color = Color.White, fontWeight = FontWeight.SemiBold); Text(automation?.summary ?: if(loading) "Checking readiness…" else "Readiness information is unavailable.", color = Muted) }
 }
 
 @Composable
