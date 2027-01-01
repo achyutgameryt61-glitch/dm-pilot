@@ -8,6 +8,8 @@ Real Kotlin + Jetpack Compose Android application; not a WebView wrapper.
 - The legacy installation-owner login remains available only for the private migration/claim flow; it is not the normal customer login.
 - Sessions use an in-memory cookie jar scoped to the configured API host. Logout clears the local cookie even if the network request fails. Sessions are not persisted between app launches in this first iteration.
 - Instagram OAuth is completed through the secure web dashboard. The native app only discovers, selects, and switches between Instagram accounts belonging to the authenticated customer workspace; it never receives or stores Meta access tokens.
+- A fresh session automatically selects the customer's only connected Instagram account; when multiple accounts exist, the customer must choose one. If none are connected, the app offers a secure browser handoff to the web dashboard.
+- The inbox loads recent messages and supports cursor-based loading of older messages without exposing cross-account data.
 - Automation can be enabled only after server-side readiness checks pass and a confirmation dialog is accepted; pausing is also available. The app never enables automation automatically.
 
 ## Build
