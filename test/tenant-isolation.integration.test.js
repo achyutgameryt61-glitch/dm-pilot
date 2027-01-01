@@ -53,6 +53,15 @@ test('two customer tenants cannot list, read, configure, or reply to each other 
     );
     assert.equal(await getTenantInstagramAccount('tenant-b-' + suffix, String(tenantA)), null);
     assert.equal(await getTenantInstagramAccount('tenant-a-' + suffix, String(tenantB)), null);
+    await assert.rejects(
+      saveTenantInstagramAccount({
+        tenantId: String(tenantB),
+        instagramUserId: 'tenant-a-' + suffix,
+        username: 'tenant_a_claim_attempt',
+        accessToken: 'attacker-token'
+      }),
+      (error) => error.code === 'INSTAGRAM_ACCOUNT_OWNED_BY_OTHER_TENANT'
+    );
     assert.equal((await getTenantInstagramAccount('tenant-a-' + suffix, String(tenantA))).accessToken, 'private-token-a');
 
     await saveTenantAccountSettings(accountA.id, String(tenantA), {
