@@ -201,6 +201,10 @@ app.post('/api/customer/claim-legacy', requireSameOrigin, async (req, res) => {
   if (req.session.ownerAuthenticated !== true) {
     return res.status(403).json({ ok: false, error: 'Sign in with the existing installation owner login before claiming this workspace.' });
   }
+  let attempt;
+  try { attempt = await consumeCustomerAuthRateLimit({ scope: 'register', clientKey: req.ip || 'unknown', maxAttempts: 5 }); }
+  catch (error) { console.error('Legacy workspace claim rate limiter unavailable:', error.message); return res.status(503).json({ ok: false, error: 'Workspace linking is temporarily unavailable.' }); }
+  if (!attempt.allowed) { res.set('Retry-After', String(attempt.retryAfterSeconds)); return res.status(429).json({ ok: false, error: 'Too many attempts. Please wait before trying again.' }); }
   try {
     const legacy = await getPool().query(
       "SELECT id FROM tenants WHERE name = 'Legacy owner workspace' ORDER BY id LIMIT 1"
@@ -241,8 +245,8 @@ app.post('/api/customer/verify-email', requireSameOrigin, async (req, res) => {
 app.post('/api/customer/login', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   let attempt;
-  try { attempt = await consumeCustomerAuthRateLimit({ scope: 'register', clientKey: req.ip || 'unknown', maxAttempts: 5 }); }
-  catch (error) { console.error('Legacy workspace claim rate limiter unavailable:', error.message); return res.status(503).json({ ok: false, error: 'Workspace linking is temporarily unavailable.' }); }
+  try { attempt = await consumeCustomerAuthRateLimit({ scope: 'login', clientKey: req.ip || 'unknown', maxAttempts: 10 }); }
+  catch (error) { console.error('Customer login rate limiter unavailable:', error.message); return res.status(503).json({ ok: false, error: 'Login is temporarily unavailable.' }); }
   if (!attempt.allowed) { res.set('Retry-After', String(attempt.retryAfterSeconds)); return res.status(429).json({ ok: false, error: 'Too many login attempts. Please wait before trying again.' }); }
   try {
     const identity = await authenticateCustomer({ email: req.body?.email, password: req.body?.password });
@@ -250,7 +254,7 @@ app.post('/api/customer/login', requireSameOrigin, async (req, res) => {
     await new Promise((resolve, reject) => req.session.regenerate((error) => error ? reject(error) : resolve()));
     req.session.customerUserId = identity.userId; req.session.tenantId = identity.tenantId; req.session.customerEmail = identity.email; req.session.sessionVersion = identity.sessionVersion;
     req.session.igAccountId = null; req.session.igUsername = null; req.session.igAccounts = [];
-    await saveSession(req); loginLimiter.reset(req.ip || 'unknown');
+    await saveSession(req);
     return res.json({ ok: true, authenticated: true, email: identity.email });
   } catch (error) { console.error('Customer login failed:', error.message); return res.status(503).json({ ok: false, error: 'Login is temporarily unavailable.' }); }
 });
