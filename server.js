@@ -18,7 +18,7 @@ import { generateInstagramReply } from './lib/ai-reply.js';
 import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from './lib/instagram-send.js';
 import { subscribeInstagramAccountToMessages } from './lib/meta-webhooks.js';
 import { getPool, enqueueIncomingInstagramMessage, failWebhookMessageSend, completeWebhookMessage, getWorkerHeartbeat } from './lib/account-store.js';
-import { registerCustomer, verifyCustomerEmail, authenticateCustomer, getCustomerSessionIdentity, requestCustomerPasswordReset, resetCustomerPassword, deletePendingCustomerRegistration } from './lib/customer-accounts.js';
+import { registerCustomer, verifyCustomerEmail, authenticateCustomer, getCustomerSessionIdentity, requestCustomerPasswordReset, resetCustomerPassword, deletePendingCustomerRegistration, consumeCustomerAuthRateLimit } from './lib/customer-accounts.js';
 import { sendCustomerVerificationEmail, sendCustomerPasswordResetEmail } from './lib/customer-email.js';
 import { listTenantInstagramAccounts, getTenantInstagramAccount, saveTenantInstagramAccount, deactivateTenantInstagramAccount, getTenantAccountSettings, saveTenantAccountSettings, getTenantAccountAnalytics, getTenantInboxMessages, reserveTenantTestReply, getTenantAccountAutomationProof } from './lib/tenant-account-store.js';
 
@@ -105,7 +105,6 @@ function requireSameOrigin(req, res, next) {
 
 const ownerPasswordHash = process.env.LEGACY_OWNER_LOGIN === 'false' ? '' : (process.env.APP_OWNER_PASSWORD_HASH || '');
 const loginLimiter = createLoginAttemptLimiter();
-const passwordResetLimiter = createLoginAttemptLimiter({ maxAttempts: 5 });
 const aiActionLimiter = createLoginAttemptLimiter({
   windowMs: 60 * 1000,
   maxAttempts: 6,
@@ -180,7 +179,9 @@ app.get('/api/customer/status', requireSameOrigin, async (req, res) => {
 });
 app.post('/api/customer/register', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  const attempt = loginLimiter.consumeAttempt(req.ip || 'unknown');
+  let attempt;
+  try { attempt = await consumeCustomerAuthRateLimit({ scope: 'register', clientKey: req.ip || 'unknown', maxAttempts: 5 }); }
+  catch (error) { console.error('Customer registration rate limiter unavailable:', error.message); return res.status(503).json({ ok: false, error: 'Registration is temporarily unavailable.' }); }
   if (!attempt.allowed) { res.set('Retry-After', String(attempt.retryAfterSeconds)); return res.status(429).json({ ok: false, error: 'Too many attempts. Please wait before trying again.' }); }
   try {
     const created = await registerCustomer({ email: req.body?.email, password: req.body?.password, workspaceName: req.body?.workspaceName });
@@ -228,6 +229,10 @@ app.post('/api/customer/claim-legacy', requireSameOrigin, async (req, res) => {
 
 app.post('/api/customer/verify-email', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
+  let attempt;
+  try { attempt = await consumeCustomerAuthRateLimit({ scope: 'verify_email', clientKey: req.ip || 'unknown', maxAttempts: 10 }); }
+  catch (error) { console.error('Email verification rate limiter unavailable:', error.message); return res.status(503).json({ ok: false, error: 'Email verification is temporarily unavailable.' }); }
+  if (!attempt.allowed) return res.status(429).json({ ok: false, error: 'Too many verification attempts. Please wait and try again.' });
   try {
     const verified = await verifyCustomerEmail(req.body?.token);
     return verified ? res.json({ ok: true, message: 'Email verified. You can now sign in.' }) : res.status(400).json({ ok: false, error: 'This verification link is invalid, expired, or already used.' });
@@ -235,7 +240,9 @@ app.post('/api/customer/verify-email', requireSameOrigin, async (req, res) => {
 });
 app.post('/api/customer/login', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  const attempt = loginLimiter.consumeAttempt(req.ip || 'unknown');
+  let attempt;
+  try { attempt = await consumeCustomerAuthRateLimit({ scope: 'register', clientKey: req.ip || 'unknown', maxAttempts: 5 }); }
+  catch (error) { console.error('Legacy workspace claim rate limiter unavailable:', error.message); return res.status(503).json({ ok: false, error: 'Workspace linking is temporarily unavailable.' }); }
   if (!attempt.allowed) { res.set('Retry-After', String(attempt.retryAfterSeconds)); return res.status(429).json({ ok: false, error: 'Too many login attempts. Please wait before trying again.' }); }
   try {
     const identity = await authenticateCustomer({ email: req.body?.email, password: req.body?.password });
@@ -253,7 +260,9 @@ app.post('/api/customer/logout', requireSameOrigin, (req, res) => {
 });
 app.post('/api/customer/password-reset/request', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  const attempt = passwordResetLimiter.consumeAttempt(req.ip || 'unknown');
+  let attempt;
+  try { attempt = await consumeCustomerAuthRateLimit({ scope: 'password_reset', clientKey: req.ip || 'unknown', maxAttempts: 5 }); }
+  catch (error) { console.error('Password reset rate limiter unavailable:', error.message); return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' }); }
   if (!attempt.allowed) {
     res.set('Retry-After', String(attempt.retryAfterSeconds));
     return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
@@ -289,7 +298,9 @@ app.post('/api/owner/login', requireSameOrigin, async (req, res) => {
   if (!ownerPasswordHash) return res.status(503).json({ ok: false, error: 'Owner authentication is not configured.' });
   // Consume a slot synchronously before expensive scrypt work so parallel
   // requests from one IP cannot all race through the pre-check.
-  const attempt = loginLimiter.consumeAttempt(req.ip || 'unknown');
+  let attempt;
+  try { attempt = await consumeCustomerAuthRateLimit({ scope: 'login', clientKey: req.ip || 'unknown', maxAttempts: 10 }); }
+  catch (error) { console.error('Customer login rate limiter unavailable:', error.message); return res.status(503).json({ ok: false, error: 'Login is temporarily unavailable.' }); }
   if (!attempt.allowed) {
     res.set('Retry-After', String(attempt.retryAfterSeconds));
     return res.status(429).json({ ok: false, error: 'Too many login attempts. Please wait before trying again.' });
