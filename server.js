@@ -34,8 +34,8 @@ if (isProduction && !/^[a-f0-9]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || 
 if (isProduction && !isValidAppOwnerPasswordHash(process.env.APP_OWNER_PASSWORD_HASH || '')) {
   throw new Error('APP_OWNER_PASSWORD_HASH must be a valid DM Pilot scrypt password hash in production.');
 }
-if (isProduction && !process.env.SESSION_SECRET) {
-  throw new Error('SESSION_SECRET must be set in production.');
+if (isProduction && (typeof process.env.SESSION_SECRET !== 'string' || Buffer.byteLength(process.env.SESSION_SECRET, 'utf8') < 32)) {
+  throw new Error('SESSION_SECRET must contain at least 32 bytes in production.');
 }
 if (isProduction && !isValidAppOrigin(process.env.APP_ORIGIN, { requireHttps: true })) {
   throw new Error('APP_ORIGIN must be set to the exact HTTPS origin in production.');
@@ -102,6 +102,20 @@ function requireSameOrigin(req, res, next) {
 
 const ownerPasswordHash = process.env.APP_OWNER_PASSWORD_HASH || '';
 const loginLimiter = createLoginAttemptLimiter();
+const aiActionLimiter = createLoginAttemptLimiter({
+  windowMs: 60 * 1000,
+  maxAttempts: 6,
+  maxEntries: 5000
+});
+function limitAiActions(req, res, next) {
+  const key = `${req.ip || 'unknown'}:${req.session.igAccountId || 'unselected'}`;
+  const attempt = aiActionLimiter.consumeAttempt(key);
+  if (!attempt.allowed) {
+    res.set('Retry-After', String(attempt.retryAfterSeconds));
+    return res.status(429).json({ ok: false, error: 'Too many AI actions. Please wait before trying again.' });
+  }
+  next();
+}
 
 const requireOwnerAuth = createRequireOwnerAuth({ enabled: Boolean(ownerPasswordHash) || isProduction });
 
@@ -348,7 +362,7 @@ app.get('/api/analytics', requireSameOrigin, async (req, res) => {
   }
 });
 
-app.post('/api/ai/test', requireSameOrigin, async (req, res) => {
+app.post('/api/ai/test', requireSameOrigin, limitAiActions, async (req, res) => {
   if (!req.session.igAccountId) {
     return res.status(401).json({ ok: false, error: 'Connect and select an Instagram account first.' });
   }
@@ -368,7 +382,7 @@ app.post('/api/ai/test', requireSameOrigin, async (req, res) => {
   }
 });
 
-app.post('/api/inbox/:id/test-reply', requireSameOrigin, async (req, res) => {
+app.post('/api/inbox/:id/test-reply', requireSameOrigin, limitAiActions, async (req, res) => {
   if (!req.session.igAccountId) return res.status(401).json({ ok: false, error: 'Connect and select an Instagram account first.' });
   if (!/^\d+$/.test(String(req.params.id || ''))) return res.status(400).json({ ok: false, error: 'Invalid inbox message.' });
   let reserved;
