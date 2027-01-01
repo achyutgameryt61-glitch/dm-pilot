@@ -10,3 +10,6 @@ button,a{font:inherit}button{cursor:pointer}.shell{width:min(100%,760px);margin:
 .compact-action{width:auto;padding:7px 11px;font-size:11px}
 .load-older-action{width:100%;margin-top:14px}
 .automation-lock-note{margin-top:16px}
+
+.message-time{margin-top:9px}
+.test-reply{margin-top:12px}
