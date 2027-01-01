@@ -222,7 +222,7 @@ test('recovery safely requeues stale processing and fails exhausted or uncertain
         eventKeys.push(eventKey);
         assert.equal((await enqueueIncomingInstagramMessage({
           eventKey,
-          instagramAccountId,
+          instagramAccountId: instagramUserId,
           senderId: pair.parent + '-sender',
           text: kind + ' recovery test message',
           timestamp: Date.now()
