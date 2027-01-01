@@ -72,7 +72,9 @@ Every account list, account selection, OAuth connection, status, disconnect, inb
 - Account discovery is always tenant-scoped by the authenticated server session.
 - On logout, clear the in-memory cookie jar and every customer-specific screen/cache/state.
 - On login as another customer, fetch fresh status and account data; do not display stale information from the prior session.
-- Never embed customer secrets or Meta access tokens in the APK.
+- Serialize refreshes so a slower request cannot overwrite a newer account selection or private view.
+- Automatically select the only active customer-owned Instagram account; require an explicit choice when multiple accounts exist.
+- Use cursor-based inbox pagination and a secure browser handoff for Instagram OAuth; never embed customer secrets or Meta access tokens in the APK.
 
 ## Mandatory isolation tests
 
@@ -101,9 +103,10 @@ The current draft pull request contains the first implementation layer:
 - Customer users, workspaces, memberships, email-verification tokens, password-reset tokens, login-lockout fields, and session-version fields.
 - Database migrations assign pre-existing Instagram data to a private legacy workspace.
 - Customer password hashing and verification use Node.js scrypt with fixed, bounded parameters.
-- Verification and password-reset tokens are stored as SHA-256 hashes, expire, and are one-time use.
-- Password reset increments the user's session version; authenticated requests compare the session version with the current database value.
-- Customer registration, verification, login, logout, and reset endpoints exist. Email delivery uses a server-side Resend HTTPS API key; it is never sent to clients.
+- Verification and password-reset tokens are stored as SHA-256 hashes, expire, and are one-time use. Verification resend invalidates the previous link; failed email delivery cleanup is fenced to the exact token that failed.
+- Password reset requests and completions serialize on the customer row, leaving at most one valid reset link. Password reset increments the user's session version; authenticated requests compare the session version with the current database value.
+- Customer registration, verification, resend, login, logout, and reset endpoints exist. Password reset and resend responses are generic for known and unknown emails. Email delivery uses a server-side Resend HTTPS API key; it is never sent to clients.
+- Customer auth throttles use database-backed per-IP and per-email buckets; expired rate-limit keys are periodically pruned without clearing active lockouts.
 - Account discovery, account selection, settings, inbox, analytics, and test-reply reservation have tenant-scoped storage functions.
 - Instagram account IDs remain globally unique and a connection update is rejected if the account belongs to another tenant.
 - Existing owner data can be claimed by a customer login only after the original owner authenticates with the legacy owner password.
