@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { getPool, enqueueIncomingInstagramMessage, closePool } from '../lib/account-store.js';
+import { getPool, enqueueIncomingInstagramMessage, claimNextWebhookMessage, completeWebhookMessage, closePool } from '../lib/account-store.js';
 import {
   listTenantInstagramAccounts,
   getTenantInstagramAccount,
@@ -103,6 +103,28 @@ test('two customer tenants cannot list, read, configure, or reply to each other 
       inboxB[0].id, accountB.id, String(tenantA)
     );
     assert.equal(crossTenantReply, null);
+
+    // The worker must load each account's own token and instructions, never
+    // combining credentials or settings across workspaces.
+    await pool.query(
+      "UPDATE webhook_inbox SET received_at = NOW() - INTERVAL '5 seconds' WHERE event_key = ANY($1::text[])",
+      [[eventA.eventKey, eventB.eventKey]]
+    );
+    const claimedA = await claimNextWebhookMessage(5);
+    const claimedB = await claimNextWebhookMessage(5);
+    assert.ok(claimedA);
+    assert.ok(claimedB);
+    const workerItems = [claimedA, claimedB];
+    const workerA = workerItems.find((item) => item.account.instagramUserId === 'tenant-a-' + suffix);
+    const workerB = workerItems.find((item) => item.account.instagramUserId === 'tenant-b-' + suffix);
+    assert.equal(workerA?.account.accessToken, 'private-token-a');
+    assert.equal(workerA?.account.replyInstructions, 'Private instructions for A.');
+    assert.equal(workerB?.account.accessToken, 'private-token-b');
+    assert.equal(workerB?.account.replyInstructions, 'Private instructions for B.');
+    for (const item of workerItems) {
+      assert.equal(item.account.automationEnabled, true);
+      await completeWebhookMessage(item.id, { expectedAttempt: item.attempts });
+    }
   } finally {
     if (tenantA) await pool.query('DELETE FROM tenants WHERE id = $1', [tenantA]);
     if (tenantB) await pool.query('DELETE FROM tenants WHERE id = $1', [tenantB]);
