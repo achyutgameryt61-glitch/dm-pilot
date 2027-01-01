@@ -4,6 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 val apiBaseUrl = providers.gradleProperty("DM_PILOT_API_BASE_URL").orElse("https://dm-pilot-wlb4.onrender.com").get()
+require(apiBaseUrl.startsWith("https://")) { "DM_PILOT_API_BASE_URL must use HTTPS." }
 android {
     namespace = "com.dmpilot.app"
     buildFeatures { buildConfig = true }
