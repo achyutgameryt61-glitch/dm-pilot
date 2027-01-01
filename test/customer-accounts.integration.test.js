@@ -46,6 +46,20 @@ test('database-backed customer auth rate limits are atomic and shared across app
     assert.equal(stillBlocked.allowed, false);
     assert.ok(stillBlocked.retryAfterSeconds > 0);
     await getPool().query('DELETE FROM customer_auth_rate_limits WHERE key_hash = $1', [keyHash]);
+
+    const resetEmailKey = 'request-email:' + randomUUID();
+    assert.equal((await consumeCustomerAuthRateLimit({
+      scope: 'password_reset', clientKey: resetEmailKey, maxAttempts: 3
+    })).allowed, true);
+    assert.equal((await consumeCustomerAuthRateLimit({
+      scope: 'password_reset', clientKey: resetEmailKey, maxAttempts: 3
+    })).allowed, true);
+    assert.equal((await consumeCustomerAuthRateLimit({
+      scope: 'password_reset', clientKey: resetEmailKey, maxAttempts: 3
+    })).allowed, true);
+    assert.equal((await consumeCustomerAuthRateLimit({
+      scope: 'password_reset', clientKey: resetEmailKey, maxAttempts: 3
+    })).allowed, false);
   } finally {
     if (previousSecret === undefined) delete process.env.SESSION_SECRET;
     else process.env.SESSION_SECRET = previousSecret;
