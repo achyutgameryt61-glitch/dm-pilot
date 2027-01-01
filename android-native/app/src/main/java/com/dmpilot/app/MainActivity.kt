@@ -54,6 +54,8 @@ private fun PilotApp(api: DmPilotApi) {
     var status by remember { mutableStateOf<DashboardStatus?>(null) }
     var accounts by remember { mutableStateOf<List<InstagramAccountOption>>(emptyList()) }
     var inbox by remember { mutableStateOf<List<InboxMessage>>(emptyList()) }
+    var inboxHasMore by remember { mutableStateOf(false) }
+    var inboxCursor by remember { mutableStateOf<String?>(null) }
     var analytics by remember { mutableStateOf<AnalyticsSummary?>(null) }
     var instructions by remember { mutableStateOf("") }
     var automation by remember { mutableStateOf<AutomationSummary?>(null) }
@@ -72,12 +74,17 @@ private fun PilotApp(api: DmPilotApi) {
                 status = api.status()
             }
             if (status?.connected == true) {
-                inbox = api.inbox()
+                val inboxPage = api.inbox()
+                inbox = inboxPage.messages
+                inboxHasMore = inboxPage.hasMore
+                inboxCursor = inboxPage.nextCursor
                 analytics = api.analytics()
                 instructions = api.instructions()
                 automation = api.automation()
             } else {
                 inbox = emptyList()
+                inboxHasMore = false
+                inboxCursor = null
                 analytics = null
                 automation = null
             }
@@ -121,7 +128,20 @@ private fun PilotApp(api: DmPilotApi) {
                 error?.let { Text(it, color = Color(0xFFFF8B8B)) }
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 when(page) {
-                    "Inbox" -> InboxScreen(inbox)
+                    "Inbox" -> InboxScreen(inbox, loading, inboxHasMore) {
+                        val cursor = inboxCursor
+                        if (cursor != null && !loading) scope.launch {
+                            loading = true
+                            error = null
+                            try {
+                                val older = api.inbox(cursor)
+                                inbox = inbox + older.messages
+                                inboxHasMore = older.hasMore
+                                inboxCursor = older.nextCursor
+                            } catch (e: Exception) { error = e.message ?: "Could not load older messages." }
+                            finally { loading = false }
+                        }
+                    }
                     "Analytics" -> AnalyticsScreen(analytics)
                     "Settings" -> SettingsScreen(instructions, { instructions = it }, automation, loading, {
                         scope.launch { loading = true; error = null; try { api.saveInstructions(instructions); refreshData() } catch(e: Exception) { error = e.message ?: "Could not save instructions."; loading = false } }
@@ -187,16 +207,21 @@ private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?,
 }
 
 @Composable
-private fun InboxScreen(messages: List<InboxMessage>) {
+private fun InboxScreen(messages: List<InboxMessage>, loading: Boolean, hasMore: Boolean, onLoadOlder: () -> Unit) {
     Text("Inbox", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
     if(messages.isEmpty()) Text("No messages loaded yet.", color = Muted)
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(messages) { message -> PanelCard {
+        items(messages, key = { it.id }) { message -> PanelCard {
             Text(message.sender, color = Violet, fontWeight = FontWeight.SemiBold)
             Text(message.text, color = Color.White)
             Text(message.time, color = Muted, fontSize = 11.sp)
         } }
+        if (hasMore) item {
+            OutlinedButton(onClick = onLoadOlder, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+                Text(if (loading) "Loading…" else "Load older messages")
+            }
+        }
     }
 }
 
