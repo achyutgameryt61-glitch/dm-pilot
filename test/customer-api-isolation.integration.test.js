@@ -147,6 +147,13 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.equal(inboxForA.data.messages[0].text, 'Private HTTP message A');
     assert.doesNotMatch(JSON.stringify(inboxForA.data), /Private HTTP message B/);
 
+    const foreignCursorA = await request(
+      `/api/inbox?limit=20&before=${encodeURIComponent(inboxB.inboxId)}`,
+      { cookie: cookieA }
+    );
+    assert.equal(foreignCursorA.response.status, 200);
+    assert.doesNotMatch(JSON.stringify(foreignCursorA.data), /Private HTTP message B/);
+
     const guessedMessage = await request(`/api/inbox/${inboxB.inboxId}/test-reply`, {
       method: 'POST', cookie: cookieA, body: {}
     });
@@ -176,6 +183,13 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.equal(inboxForB.data.messages.length, 1);
     assert.equal(inboxForB.data.messages[0].text, 'Private HTTP message B');
     assert.doesNotMatch(JSON.stringify(inboxForB.data), /Private HTTP message A/);
+
+    const foreignCursorB = await request(
+      `/api/inbox?limit=20&before=${encodeURIComponent(inboxA.inboxId)}`,
+      { cookie: cookieB }
+    );
+    assert.equal(foreignCursorB.response.status, 200);
+    assert.doesNotMatch(JSON.stringify(foreignCursorB.data), /Private HTTP message A/);
     const guessedMessageA = await request(`/api/inbox/${inboxA.inboxId}/test-reply`, {
       method: 'POST', cookie: cookieB, body: {}
     });
