@@ -1,0 +1,57 @@
+name: Native branch backend regression tests
+
+on:
+  push:
+    branches:
+      - 'android/**'
+  pull_request:
+    branches:
+      - 'core/**'
+    paths:
+      - 'server.js'
+      - 'lib/**'
+      - 'db/**'
+      - 'test/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/native-core-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dmpilot_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dmpilot_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/dmpilot_test
+      DM_PILOT_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/dmpilot_test
+      DATABASE_SSL: disable
+      TOKEN_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Apply database migrations
+        run: npm run db:migrate
+      - name: Run core and PostgreSQL integration tests
+        run: npm test
