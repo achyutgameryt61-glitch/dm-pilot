@@ -101,9 +101,11 @@ private fun PilotApp(api: DmPilotApi) {
                 when(page) {
                     "Inbox" -> InboxScreen(inbox)
                     "Analytics" -> AnalyticsScreen(analytics)
-                    "Settings" -> SettingsScreen(instructions, { instructions = it }, automation) {
+                    "Settings" -> SettingsScreen(instructions, { instructions = it }, automation, loading, {
                         scope.launch { loading = true; try { api.saveInstructions(instructions); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
-                    }
+                    }, {
+                        scope.launch { loading = true; try { api.logout(); loggedIn = false; password = ""; status = null; inbox = emptyList(); automation = null; analytics = null; accounts = emptyList() } catch(e: Exception) { error = e.message } finally { loading = false } }
+                    })
                     else -> HomeScreen(status, automation, inbox.size, accounts) { accountId ->
                         scope.launch { loading = true; try { api.selectAccount(accountId); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
                     }
@@ -177,7 +179,7 @@ private fun AnalyticsScreen(data: AnalyticsSummary?) {
 }
 
 @Composable
-private fun SettingsScreen(value: String, onValue: (String) -> Unit, automation: AutomationSummary?, onSave: () -> Unit) {
+private fun SettingsScreen(value: String, onValue: (String) -> Unit, automation: AutomationSummary?, loading: Boolean, onSave: () -> Unit, onLogout: () -> Unit) {
     Text("AI Settings", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
     Text("Your reply instructions", color = Muted)
     Spacer(Modifier.height(8.dp))
@@ -190,6 +192,8 @@ private fun SettingsScreen(value: String, onValue: (String) -> Unit, automation:
         automation?.checks?.forEach { check -> Text((if(check.ready) "✓ " else "• ") + check.label, color = if(check.ready) Color(0xFF72D6A0) else Muted, fontSize = 12.sp) }
         Text("Live automation controls are intentionally unavailable in this first native build.", color = Muted, fontSize = 11.sp)
     }
+    Spacer(Modifier.height(18.dp))
+    OutlinedButton(onClick = onLogout, enabled = !loading, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
 }
 
 @Composable
