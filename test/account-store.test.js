@@ -143,25 +143,25 @@ test('worker passes its configured attempt limit into stale-job recovery', async
 
 
 test('native account discovery returns only active account IDs and usernames', async () => {
-  const source = await readFile(new URL('../lib/account-store.js', import.meta.url), 'utf8');
-  const start = source.indexOf('export async function listActiveInstagramAccounts');
-  const end = source.indexOf('export async function getInstagramAccount', start);
+  const source = await readFile(new URL('../lib/tenant-account-store.js', import.meta.url), 'utf8');
+  const start = source.indexOf('export async function listTenantInstagramAccounts');
+  const end = source.indexOf('export async function getTenantInstagramAccount', start);
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   const implementation = source.slice(start, end);
-  assert.match(implementation, /WHERE is_active = TRUE/);
+  assert.match(implementation, /tenant_id = \$1 AND is_active = TRUE/);
   assert.match(implementation, /instagram_user_id, username/);
   assert.doesNotMatch(implementation, /encrypted_access_token|accessToken|decryptToken/);
 });
 
-test('native account discovery and selection remain behind owner auth and same-origin checks', async () => {
+test('native account discovery and selection remain behind workspace auth and same-origin checks', async () => {
   const source = await readFile(new URL('../server.js', import.meta.url), 'utf8');
-  assert.match(source, /app\.use\('\/api', requireOwnerAuth\)/);
+  assert.match(source, /app\.use\('\/api', requireWorkspaceAuth\)/);
   assert.match(source, /app\.get\('\/api\/accounts\/available', requireSameOrigin/);
   assert.match(source, /app\.post\('\/api\/accounts\/select', requireSameOrigin/);
   const start = source.indexOf("app.post('/api/accounts/select'");
   const end = source.indexOf("app.post('/api/disconnect'", start);
   const selection = source.slice(start, end);
-  assert.match(selection, /getInstagramAccount\(accountId\)/);
+  assert.match(selection, /getTenantInstagramAccount\(accountId, req\.auth\.tenantId\)/);
   assert.match(selection, /if \(!stored\) return res\.status\(404\)/);
 });
