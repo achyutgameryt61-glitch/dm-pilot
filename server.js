@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { isValidAppOwnerPasswordHash, verifyAppOwnerPassword, createLoginAttemptLimiter, regenerateSessionPreservingOwnerAuth } from './lib/app-owner-auth.js';
 import express from 'express';
 import session from 'express-session';
@@ -18,7 +18,8 @@ import { generateInstagramReply } from './lib/ai-reply.js';
 import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from './lib/instagram-send.js';
 import { subscribeInstagramAccountToMessages } from './lib/meta-webhooks.js';
 import { getPool, enqueueIncomingInstagramMessage, failWebhookMessageSend, completeWebhookMessage, getWorkerHeartbeat } from './lib/account-store.js';
-import { registerCustomer, verifyCustomerEmail, authenticateCustomer, getCustomerSessionIdentity, requestCustomerPasswordReset, resetCustomerPassword, deletePendingCustomerRegistration, consumeCustomerAuthRateLimit } from './lib/customer-accounts.js';
+import { registerCustomer, verifyCustomerEmail, authenticateCustomer, getCustomerSessionIdentity, requestCustomerPasswordReset, resetCustomerPassword, deletePendingCustomerRegistration, requestCustomerEmailVerification, consumeCustomerAuthRateLimit } from './lib/customer-accounts.js';
+import { normalizeCustomerEmail } from './lib/customer-auth.js';
 import { isCustomerEmailDeliveryConfigured, sendCustomerVerificationEmail, sendCustomerPasswordResetEmail } from './lib/customer-email.js';
 import { listTenantInstagramAccounts, getTenantInstagramAccount, saveTenantInstagramAccount, deactivateTenantInstagramAccount, getTenantAccountSettings, saveTenantAccountSettings, getTenantAccountAnalytics, getTenantInboxMessages, reserveTenantTestReply, getTenantAccountAutomationProof } from './lib/tenant-account-store.js';
 
@@ -247,6 +248,53 @@ app.post('/api/customer/verify-email', requireSameOrigin, async (req, res) => {
     const verified = await verifyCustomerEmail(req.body?.token);
     return verified ? res.json({ ok: true, message: 'Email verified. You can now sign in.' }) : res.status(400).json({ ok: false, error: 'This verification link is invalid, expired, or already used.' });
   } catch (error) { console.error('Customer email verification failed:', error.message); return res.status(503).json({ ok: false, error: 'Could not verify this email right now.' }); }
+});
+app.post('/api/customer/verification/resend', requireSameOrigin, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const genericResponse = {
+    ok: true,
+    message: 'If the account is awaiting verification, a new link will be sent.'
+  };
+  if (!isCustomerEmailDeliveryConfigured()) {
+    return res.status(503).json({ ok: false, error: 'Email verification is temporarily unavailable.' });
+  }
+  const normalizedEmail = normalizeCustomerEmail(req.body?.email);
+  const emailKey = createHash('sha256')
+    .update(normalizedEmail || 'invalid-customer-email')
+    .digest('hex');
+  let limits;
+  try {
+    limits = await Promise.all([
+      consumeCustomerAuthRateLimit({
+        scope: 'verify_email',
+        clientKey: `resend-ip:${req.ip || 'unknown'}`,
+        maxAttempts: 10
+      }),
+      consumeCustomerAuthRateLimit({
+        scope: 'verify_email',
+        clientKey: `resend-email:${emailKey}`,
+        maxAttempts: 3
+      })
+    ]);
+  } catch (error) {
+    console.error('Verification resend rate limiter unavailable:', error.message);
+    return res.status(503).json({ ok: false, error: 'Email verification is temporarily unavailable.' });
+  }
+  if (limits.some((limit) => !limit.allowed)) {
+    return res.status(202).json(genericResponse);
+  }
+  try {
+    const verification = await requestCustomerEmailVerification(req.body?.email);
+    if (verification) {
+      // Keep the response independent of account existence and mail-provider latency.
+      void sendCustomerVerificationEmail(verification)
+        .catch((mailError) => console.error('Resent customer verification email could not be delivered:', mailError.message));
+    }
+    return res.status(202).json(genericResponse);
+  } catch (error) {
+    console.error('Customer verification resend failed:', error.message);
+    return res.status(503).json({ ok: false, error: 'Email verification is temporarily unavailable.' });
+  }
 });
 app.post('/api/customer/login', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
