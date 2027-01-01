@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { randomBytes } from 'node:crypto';
-import { isValidAppOwnerPasswordHash, verifyAppOwnerPassword, createLoginAttemptLimiter, createRequireOwnerAuth, regenerateSessionPreservingOwnerAuth } from './lib/app-owner-auth.js';
+import { isValidAppOwnerPasswordHash, verifyAppOwnerPassword, createLoginAttemptLimiter, regenerateSessionPreservingOwnerAuth } from './lib/app-owner-auth.js';
 import express from 'express';
 import session from 'express-session';
 import connectPgSimple from 'connect-pg-simple';
@@ -119,8 +119,6 @@ function limitAiActions(req, res, next) {
   }
   next();
 }
-
-const requireOwnerAuth = createRequireOwnerAuth({ enabled: Boolean(ownerPasswordHash) || isProduction });
 
 async function requireWorkspaceAuth(req, res, next) {
   res.set('Cache-Control', 'no-store');
