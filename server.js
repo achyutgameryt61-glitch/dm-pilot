@@ -282,6 +282,23 @@ app.post('/api/customer/password-reset/request', requireSameOrigin, async (req, 
 });
 app.post('/api/customer/password-reset/complete', requireSameOrigin, async (req, res) => {
   res.set('Cache-Control', 'no-store');
+  // Invalid reset tokens must not be usable to force unbounded scrypt work.
+  // Keep completion attempts in a separate IP bucket from reset-email requests.
+  let attempt;
+  try {
+    attempt = await consumeCustomerAuthRateLimit({
+      scope: 'password_reset',
+      clientKey: `complete:${req.ip || 'unknown'}`,
+      maxAttempts: 10
+    });
+  } catch (error) {
+    console.error('Password reset completion rate limiter unavailable:', error.message);
+    return res.status(503).json({ ok: false, error: 'Password reset is temporarily unavailable.' });
+  }
+  if (!attempt.allowed) {
+    res.set('Retry-After', String(attempt.retryAfterSeconds));
+    return res.status(429).json({ ok: false, error: 'Too many reset attempts. Please wait before trying again.' });
+  }
   try {
     const reset = await resetCustomerPassword(req.body?.token, req.body?.password);
     return reset ? res.json({ ok: true, message: 'Password updated. Sign in with your new password.' }) : res.status(400).json({ ok: false, error: 'This reset link is invalid, expired, or already used.' });
