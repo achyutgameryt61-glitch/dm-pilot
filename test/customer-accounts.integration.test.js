@@ -22,6 +22,17 @@ test('database-backed customer auth rate limits are atomic and shared across app
   const previousSecret = process.env.SESSION_SECRET;
   process.env.SESSION_SECRET = 'integration-test-session-secret-which-is-long-enough-32-bytes';
   try {
+    const staleKeyHash = createHmac('sha256', process.env.SESSION_SECRET)
+      .update('stale-rate-limit-cleanup-test')
+      .digest('hex');
+    await getPool().query(
+      `INSERT INTO customer_auth_rate_limits
+         (key_hash, purpose, window_started_at, attempts, updated_at)
+       VALUES ($1, 'login', NOW() - INTERVAL '49 hours', 1, NOW() - INTERVAL '49 hours')
+       ON CONFLICT (key_hash) DO UPDATE SET updated_at = NOW() - INTERVAL '49 hours'`,
+      [staleKeyHash]
+    );
+
     const clientKey = 'test-client-' + randomUUID();
     assert.equal((await consumeCustomerAuthRateLimit({ scope: 'login', clientKey, maxAttempts: 2, windowSeconds: 60 })).allowed, true);
     assert.equal((await consumeCustomerAuthRateLimit({ scope: 'login', clientKey, maxAttempts: 2, windowSeconds: 60 })).allowed, true);
@@ -46,6 +57,12 @@ test('database-backed customer auth rate limits are atomic and shared across app
     assert.equal(stillBlocked.allowed, false);
     assert.ok(stillBlocked.retryAfterSeconds > 0);
     await getPool().query('DELETE FROM customer_auth_rate_limits WHERE key_hash = $1', [keyHash]);
+
+    const staleRow = await getPool().query(
+      'SELECT key_hash FROM customer_auth_rate_limits WHERE key_hash = $1',
+      [staleKeyHash]
+    );
+    assert.equal(staleRow.rowCount, 0, 'expired rate-limit keys should be pruned');
 
     const resetEmailKey = 'request-email:' + randomUUID();
     assert.equal((await consumeCustomerAuthRateLimit({
