@@ -126,7 +126,7 @@ $('customer-login-form').addEventListener('submit',async event=>{
   if(authMode==='owner'){
    const response=await fetch('/api/owner/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},credentials:'same-origin',body:JSON.stringify({password:$('owner-password').value})});
    const data=await response.json();if(!response.ok)throw new Error(data.error||'Owner login failed.');
-   $('owner-password').value='';window.location.reload();return;
+   $('owner-password').value='';broadcastAuthChange();window.location.reload();return;
   }
   if(authMode==='register'){
    const response=await fetch('/api/customer/register',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email,password,workspaceName:$('customer-workspace').value})});
