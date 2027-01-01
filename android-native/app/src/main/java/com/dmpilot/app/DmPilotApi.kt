@@ -26,8 +26,26 @@ class DmPilotApi {
     private val base = BuildConfig.API_BASE_URL.trimEnd('/')
     private val cookies = object : CookieJar {
         private val jar = ConcurrentHashMap<String, List<Cookie>>()
-        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) { jar[url.host] = cookies }
-        override fun loadForRequest(url: HttpUrl): List<Cookie> = jar[url.host]?.filter { it.expiresAt > System.currentTimeMillis() } ?: emptyList()
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            // OkHttp calls this for every response, including responses with no
+            // Set-Cookie header. Merge updates instead of replacing the jar with
+            // an empty list, otherwise a normal GET silently logs the owner out.
+            val now = System.currentTimeMillis()
+            val merged = (jar[url.host].orEmpty().filter { it.expiresAt > now })
+                .associateByTo(LinkedHashMap()) { cookieKey(it) }
+            cookies.forEach { cookie ->
+                val key = cookieKey(cookie)
+                if (cookie.expiresAt <= now) merged.remove(key) else merged[key] = cookie
+            }
+            jar[url.host] = merged.values.toList()
+        }
+        override fun loadForRequest(url: HttpUrl): List<Cookie> {
+            val now = System.currentTimeMillis()
+            val valid = jar[url.host].orEmpty().filter { it.expiresAt > now }
+            jar[url.host] = valid
+            return valid
+        }
+        private fun cookieKey(cookie: Cookie) = "${cookie.name}|${cookie.domain}|${cookie.path}"
         fun clear() { jar.clear() }
     }
     private val client = OkHttpClient.Builder().cookieJar(cookies).connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
