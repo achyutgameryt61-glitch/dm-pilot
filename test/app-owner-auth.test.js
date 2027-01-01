@@ -163,3 +163,25 @@ test('reserves login attempts synchronously and blocks the next attempt at the l
   timestamp += 60_001;
   assert.equal(limiter.consumeAttempt('client-race').allowed, true);
 });
+
+test('Meta OAuth session rotation preserves customer identity and version', async () => {
+  const req = {
+    session: {
+      customerUserId: '41',
+      tenantId: '8',
+      customerEmail: 'customer@example.test',
+      sessionVersion: 3,
+      oauthState: 'one-time-state',
+      regenerate(callback) {
+        req.session = {};
+        callback(null);
+      }
+    }
+  };
+  await regenerateSessionPreservingOwnerAuth(req);
+  assert.equal(req.session.customerUserId, '41');
+  assert.equal(req.session.tenantId, '8');
+  assert.equal(req.session.customerEmail, 'customer@example.test');
+  assert.equal(req.session.sessionVersion, 3);
+  assert.equal(req.session.oauthState, undefined);
+});
