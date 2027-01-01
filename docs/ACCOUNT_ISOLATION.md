@@ -93,3 +93,20 @@ Create at least two test tenants (A and B), two users, and separate Instagram ac
 ## Release gate
 
 Do not market or operate DM Pilot as a shared multi-customer service until individual authentication, tenant-scoped storage and authorization, OAuth/webhook/worker isolation, and cross-tenant integration tests are implemented and passing. Keep live automation disabled during this architecture work. A green UI or successful login alone is not evidence of tenant isolation.
+
+## Implementation status — draft branch
+
+The current draft pull request contains the first implementation layer:
+
+- Customer users, workspaces, memberships, email-verification tokens, password-reset tokens, login-lockout fields, and session-version fields.
+- Database migrations assign pre-existing Instagram data to a private legacy workspace.
+- Customer password hashing and verification use Node.js scrypt with fixed, bounded parameters.
+- Verification and password-reset tokens are stored as SHA-256 hashes, expire, and are one-time use.
+- Password reset increments the user's session version; authenticated requests compare the session version with the current database value.
+- Customer registration, verification, login, logout, and reset endpoints exist. Email delivery uses a server-side Resend HTTPS API key; it is never sent to clients.
+- Account discovery, account selection, settings, inbox, analytics, and test-reply reservation have tenant-scoped storage functions.
+- Instagram account IDs remain globally unique and a connection update is rejected if the account belongs to another tenant.
+- Existing owner data can be claimed by a customer login only after the original owner authenticates with the legacy owner password.
+- The web dashboard and native Android app have customer login/registration entry points.
+
+This is **not yet a release-ready multi-tenant system**. The draft must still pass current backend and Android CI, complete the route-by-route and worker/webhook review, add distributed rate limiting and auth-specific tests, complete the owner-workspace migration path, configure and verify email delivery, and rehearse the migrations against a safe production-like database backup. The shared service must remain unavailable to outside customers until these gates pass.
