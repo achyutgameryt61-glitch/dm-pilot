@@ -118,3 +118,25 @@ test('batch construction remains scoped to the same account and sender and is bo
   assert.match(implementation, /LIMIT 7/);
   assert.match(implementation, /batch_message_ids = \$2::bigint\[\], batch_message_text = \$3/);
 });
+
+
+test('recovery requeues stale pre-send processing but never retries uncertain sends', async () => {
+  const source = await readFile(new URL('../lib/account-store.js', import.meta.url), 'utf8');
+  const start = source.indexOf('export async function expireUncertainWebhookSends');
+  const end = source.indexOf('export async function reserveOneOffTestReply', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const implementation = source.slice(start, end);
+  assert.match(implementation, /status = CASE WHEN attempts >= \$1 THEN 'failed' ELSE 'pending' END/);
+  assert.match(implementation, /claimed_at = NULL/);
+  assert.match(implementation, /status = 'processing'[\s\S]*claimed_at < NOW\(\) - INTERVAL '5 minutes'/);
+  assert.match(implementation, /status = 'sending'[\s\S]*sending_started_at < NOW\(\) - INTERVAL '10 minutes'/);
+  assert.match(implementation, /Send result uncertain after worker stopped; manual review required/);
+  assert.match(implementation, /recovered_processing/);
+  assert.match(implementation, /uncertain_sends/);
+});
+
+test('worker passes its configured attempt limit into stale-job recovery', async () => {
+  const source = await readFile(new URL('../scripts/worker.js', import.meta.url), 'utf8');
+  assert.match(source, /expireUncertainWebhookSends\(maxAttempts\)/);
+});
