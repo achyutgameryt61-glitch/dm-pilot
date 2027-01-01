@@ -89,3 +89,54 @@ test('claim-time account and credential failures are fenced to the claimed attem
   assert.equal(fencedFailureUpdates.length, 2, 'all claim-time failure updates must compare the attempt number');
   assert.match(implementation, /\[row\.id, row\.attempts\]/);
 });
+
+
+test('inbox batch claims serialize by account and sender before locking message rows', async () => {
+  const source = await readFile(new URL('../lib/account-store.js', import.meta.url), 'utf8');
+  const start = source.indexOf('export async function claimNextWebhookMessage');
+  const end = source.indexOf('export async function completeWebhookMessage', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const implementation = source.slice(start, end);
+  const advisoryLock = implementation.indexOf('pg_advisory_xact_lock');
+  const rowLock = implementation.indexOf('FOR UPDATE OF candidate');
+  assert.notEqual(advisoryLock, -1, 'claims must acquire a sender-scoped transaction lock');
+  assert.notEqual(rowLock, -1, 'message row must be locked before it is claimed');
+  assert.ok(advisoryLock < rowLock, 'sender lock must be acquired before any message row lock');
+  assert.match(implementation, /hashtextextended\(\$1::text \|\| ':' \|\| \$2::text, 0\)/);
+  assert.match(implementation, /active\.status IN \('processing', 'sending'\)/);
+  assert.match(implementation, /active\.account_id = candidate\.account_id/);
+  assert.match(implementation, /active\.sender_instagram_id = candidate\.sender_instagram_id/);
+});
+
+test('batch construction remains scoped to the same account and sender and is bounded', async () => {
+  const source = await readFile(new URL('../lib/account-store.js', import.meta.url), 'utf8');
+  const start = source.indexOf('export async function claimNextWebhookMessage');
+  const end = source.indexOf('export async function completeWebhookMessage', start);
+  const implementation = source.slice(start, end);
+  assert.match(implementation, /WHERE account_id = \$1[\s\S]*AND sender_instagram_id = \$2/);
+  assert.match(implementation, /LIMIT 7/);
+  assert.match(implementation, /batch_message_ids = \$2::bigint\[\], batch_message_text = \$3/);
+});
+
+
+test('recovery requeues stale pre-send processing but never retries uncertain sends', async () => {
+  const source = await readFile(new URL('../lib/account-store.js', import.meta.url), 'utf8');
+  const start = source.indexOf('export async function expireUncertainWebhookSends');
+  const end = source.indexOf('export async function reserveOneOffTestReply', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const implementation = source.slice(start, end);
+  assert.match(implementation, /status = CASE WHEN attempts >= \$1 THEN 'failed' ELSE 'pending' END/);
+  assert.match(implementation, /claimed_at = NULL/);
+  assert.match(implementation, /status = 'processing'[\s\S]*claimed_at < NOW\(\) - INTERVAL '5 minutes'/);
+  assert.match(implementation, /status = 'sending'[\s\S]*sending_started_at < NOW\(\) - INTERVAL '10 minutes'/);
+  assert.match(implementation, /Send result uncertain after worker stopped; manual review required/);
+  assert.match(implementation, /recovered_processing/);
+  assert.match(implementation, /uncertain_sends/);
+});
+
+test('worker passes its configured attempt limit into stale-job recovery', async () => {
+  const source = await readFile(new URL('../scripts/worker.js', import.meta.url), 'utf8');
+  assert.match(source, /expireUncertainWebhookSends\(maxAttempts\)/);
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readBoundedInteger, isRecoverySweepDue, getRetryDelaySeconds } from '../lib/worker-config.js';
+import { readBoundedInteger, isRecoverySweepDue, getRetryDelaySeconds, isRetryableAiError } from '../lib/worker-config.js';
 
 test('uses defaults when worker settings are absent', () => {
   assert.equal(readBoundedInteger(undefined, { fallback: 3000, min: 1000, max: 60000, name: 'WORKER_POLL_MS' }), 3000);
@@ -49,4 +49,16 @@ test('backs off more gently for AI rate limits and respects Retry-After', () => 
 test('rejects invalid retry timing inputs', () => {
   assert.throws(() => getRetryDelaySeconds({ attempt: 0 }), /Retry timing inputs are invalid/);
   assert.throws(() => getRetryDelaySeconds({ attempt: 1, nowMs: NaN }), /Retry timing inputs are invalid/);
+});
+
+
+test('retries transient AI failures but stops retrying permanent provider rejections', () => {
+  for (const status of [408, 409, 425, 429, 500, 502, 503, 599]) {
+    assert.equal(isRetryableAiError({ providerStatus: status }), true, `status ${status}`);
+  }
+  for (const status of [400, 401, 403, 404, 405, 422]) {
+    assert.equal(isRetryableAiError({ providerStatus: status }), false, `status ${status}`);
+  }
+  assert.equal(isRetryableAiError(new Error('network timeout')), true);
+  assert.equal(isRetryableAiError({ providerStatus: null }), true);
 });
