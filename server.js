@@ -209,7 +209,7 @@ app.get('/api/status', async (req, res) => {
   });
 });
 
-app.get('/auth/meta', async (req, res) => {
+app.get('/auth/meta', requireSameOrigin, async (req, res) => {
   const missing = configMissing();
   if (missing.length) {
     return res.status(503).send(`DM Pilot setup is incomplete. Missing server configuration: ${missing.join(', ')}`);
