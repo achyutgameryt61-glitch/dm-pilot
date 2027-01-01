@@ -142,3 +142,51 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
     await closePool();
   }
 });
+
+
+test('concurrent workers cannot split one sender burst into overlapping AI batches', {
+  skip: !enabled && 'Set DM_PILOT_TEST_DATABASE_URL to run PostgreSQL integration tests.'
+}, async () => {
+  const instagramUserId = `integration-batch-${randomUUID()}`;
+  let account;
+  try {
+    account = await saveInstagramAccount({
+      instagramUserId,
+      username: 'integration_batch_test',
+      accessToken: 'batch-test-token'
+    });
+    const base = {
+      instagramAccountId: instagramUserId,
+      senderId: 'same-sender-concurrency-test',
+      timestamp: Date.now()
+    };
+    const events = [
+      { ...base, eventKey: `batch-a:${randomUUID()}`, text: 'First rapid message.' },
+      { ...base, eventKey: `batch-b:${randomUUID()}`, text: 'Second rapid message.' },
+      { ...base, eventKey: `batch-c:${randomUUID()}`, text: 'Third rapid message.' }
+    ];
+    for (const event of events) {
+      assert.equal((await enqueueIncomingInstagramMessage(event)).status, 'queued');
+    }
+    await getPool().query(
+      "UPDATE webhook_inbox SET received_at = NOW() - INTERVAL '5 seconds' WHERE event_key = ANY($1::text[])",
+      [events.map((event) => event.eventKey)]
+    );
+
+    const [workerA, workerB] = await Promise.all([
+      claimNextWebhookMessage(5),
+      claimNextWebhookMessage(5)
+    ]);
+    const claims = [workerA, workerB].filter(Boolean);
+    assert.equal(claims.length, 1, 'only one worker may claim a burst from this sender');
+    assert.match(claims[0].batchMessageText, /First rapid message/);
+    assert.match(claims[0].batchMessageText, /Second rapid message/);
+    assert.match(claims[0].batchMessageText, /Third rapid message/);
+    assert.equal(claims[0].batchMessageIds.length, 2);
+  } finally {
+    if (account) {
+      await getPool().query('DELETE FROM instagram_accounts WHERE id = $1', [account.id]);
+    }
+    await closePool();
+  }
+});
