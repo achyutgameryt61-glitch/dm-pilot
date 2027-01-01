@@ -17,6 +17,13 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
   const { getPool, enqueueIncomingInstagramMessage, closePool } = await import('../lib/account-store.js');
   const { registerCustomer, verifyCustomerEmail } = await import('../lib/customer-accounts.js');
   const { saveTenantInstagramAccount } = await import('../lib/tenant-account-store.js');
+  const previousEmailEnv = {
+    appOrigin: process.env.APP_ORIGIN,
+    emailFrom: process.env.EMAIL_FROM,
+    resendApiKey: process.env.RESEND_API_KEY
+  };
+  const originalFetch = globalThis.fetch;
+  const sentVerificationEmails = [];
 
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
@@ -42,13 +49,6 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
   let userA;
   let userB;
   let pendingResendUser;
-  const previousEmailEnv = {
-    appOrigin: process.env.APP_ORIGIN,
-    emailFrom: process.env.EMAIL_FROM,
-    resendApiKey: process.env.RESEND_API_KEY
-  };
-  const originalFetch = globalThis.fetch;
-  const sentVerificationEmails = [];
   let cookieA;
   let cookieB;
 
