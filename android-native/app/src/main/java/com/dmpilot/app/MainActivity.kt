@@ -40,7 +40,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun PilotApp(api: DmPilotApi) {
     val scope = rememberCoroutineScope()
+    var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var authMode by remember { mutableStateOf("customer") }
     var loggedIn by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -71,13 +73,40 @@ private fun PilotApp(api: DmPilotApi) {
     }
 
     if (!loggedIn) {
-        LoginScreen(password, { password = it }, loading, error) {
+        LoginScreen(
+            email = email,
+            onEmail = { email = it },
+            password = password,
+            onPassword = { password = it },
+            mode = authMode,
+            onMode = { authMode = it; error = null },
+            loading = loading,
+            error = error
+        ) { submittedMode ->
             scope.launch {
                 loading = true
                 error = null
-                try { api.login(password); loggedIn = true; refresh() }
-                catch (e: Exception) { error = e.message ?: "Login failed." }
-                finally { loading = false }
+                try {
+                    when (submittedMode) {
+                        "register" -> {
+                            val result = api.registerCustomer(email.trim(), password)
+                            error = result.optString("message", "Check your email to verify your account.")
+                        }
+                        "owner" -> {
+                            api.loginOwner(password)
+                            loggedIn = true
+                            refresh()
+                        }
+                        else -> {
+                            api.loginCustomer(email.trim(), password)
+                            loggedIn = true
+                            refresh()
+                        }
+                    }
+                    if (submittedMode != "register") password = ""
+                } catch (e: Exception) {
+                    error = e.message ?: if (submittedMode == "register") "Registration failed." else "Login failed."
+                } finally { loading = false }
             }
         }
     } else {
@@ -106,7 +135,7 @@ private fun PilotApp(api: DmPilotApi) {
                     }, { enable ->
                         scope.launch { loading = true; try { if(enable) api.enableAutomation() else api.disableAutomation(); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
                     }, {
-                        scope.launch { loading = true; try { api.logout(); loggedIn = false; password = ""; status = null; inbox = emptyList(); automation = null; analytics = null; accounts = emptyList() } catch(e: Exception) { error = e.message } finally { loading = false } }
+                        scope.launch { loading = true; try { api.logout(); loggedIn = false; email = ""; password = ""; authMode = "customer"; status = null; inbox = emptyList(); automation = null; analytics = null; accounts = emptyList() } catch(e: Exception) { error = e.message } finally { loading = false } }
                     })
                     else -> HomeScreen(status, automation, inbox.size, accounts) { accountId ->
                         scope.launch { loading = true; try { api.selectAccount(accountId); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
@@ -118,18 +147,64 @@ private fun PilotApp(api: DmPilotApi) {
 }
 
 @Composable
-private fun LoginScreen(password: String, onPassword: (String) -> Unit, loading: Boolean, error: String?, onLogin: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Ink).windowInsetsPadding(WindowInsets.safeDrawing).padding(26.dp), verticalArrangement = Arrangement.Center) {
+private fun LoginScreen(
+    email: String,
+    onEmail: (String) -> Unit,
+    password: String,
+    onPassword: (String) -> Unit,
+    mode: String,
+    onMode: (String) -> Unit,
+    loading: Boolean,
+    error: String?,
+    onSubmit: (String) -> Unit
+) {
+    val ownerMode = mode == "owner"
+    val registerMode = mode == "register"
+    Column(
+        Modifier.fillMaxSize().background(Ink).windowInsetsPadding(WindowInsets.safeDrawing).padding(26.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
         Text("DM PILOT", color = Violet, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
         Spacer(Modifier.height(10.dp))
-        Text("Your DMs. Under control.", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Secure owner sign-in", color = Muted)
-        Spacer(Modifier.height(28.dp))
-        OutlinedTextField(password, onPassword, Modifier.fillMaxWidth(), label = { Text("Owner password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-        error?.let { Text(it, color = Color(0xFFFF8B8B), modifier = Modifier.padding(top = 8.dp)) }
+        Text(if(ownerMode) "Owner access" else if(registerMode) "Create your workspace." else "Your DMs. Under control.", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(if(ownerMode) "Existing private installation login" else "Private customer sign-in", color = Muted)
+        Spacer(Modifier.height(24.dp))
+        if (!ownerMode) {
+            OutlinedTextField(
+                value = email,
+                onValueChange = onEmail,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Email address") },
+                singleLine = true
+            )
+            Spacer(Modifier.height(10.dp))
+        }
+        OutlinedTextField(
+            value = password,
+            onValueChange = onPassword,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(if(ownerMode) "Owner password" else "Password") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation()
+        )
+        error?.let { Text(it, color = if(registerMode && it.startsWith("If this email")) Color(0xFF72D6A0) else Color(0xFFFF8B8B), modifier = Modifier.padding(top = 8.dp)) }
         Spacer(Modifier.height(14.dp))
-        Button(onClick = onLogin, enabled = password.length >= 12 && !loading, modifier = Modifier.fillMaxWidth()) { Text(if(loading) "Signing in…" else "Sign in") }
-        Text("Use your DM Pilot owner password. Never enter your Instagram password here.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp))
+        Button(
+            onClick = { onSubmit(mode) },
+            enabled = !loading && password.length >= 12 && (ownerMode || email.contains("@")),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if(loading) "Please wait…" else if(ownerMode) "Unlock dashboard" else if(registerMode) "Create account" else "Sign in")
+        }
+        if (!ownerMode) {
+            TextButton(onClick = { onMode(if(registerMode) "customer" else "register") }, modifier = Modifier.fillMaxWidth()) {
+                Text(if(registerMode) "Already have an account? Sign in" else "Create a customer account")
+            }
+        }
+        TextButton(onClick = { onMode(if(ownerMode) "customer" else "owner") }, modifier = Modifier.fillMaxWidth()) {
+            Text(if(ownerMode) "Back to customer sign-in" else "Existing installation owner? Use owner login")
+        }
+        Text("Use your DM Pilot login. Never enter your Instagram password here.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
     }
 }
 
