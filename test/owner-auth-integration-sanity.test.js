@@ -29,6 +29,19 @@ test('dashboard contains customer login, registration, legacy claim and logout c
   assert.match(html, /Enable Automation/);
 });
 
+test('customer and legacy-owner password fields have accessible show/hide controls', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const script = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  for (const id of ['customer-password-toggle', 'owner-password-toggle']) {
+    assert.match(html, new RegExp('id="' + id + '"[^>]*type="button"'));
+    assert.match(html, new RegExp('id="' + id + '"[^>]*aria-label="Show password"'));
+  }
+  assert.match(script, /function setPasswordVisibility\(inputId,buttonId,visible\)/);
+  assert.match(script, /button\.setAttribute\('aria-pressed',String\(visible\)\)/);
+  assert.match(script, /function clearLoginPasswords\(\)/);
+  assert.match(script, /function setAuthMode\(mode\)\{\s*clearLoginPasswords\(\);/);
+});
+
 test('workspace middleware is mounted before protected API and Meta OAuth routes', async () => {
   const server = await readFile(new URL('../server.js', import.meta.url), 'utf8');
   const ownerLogin = server.indexOf("app.post('/api/owner/login'");
