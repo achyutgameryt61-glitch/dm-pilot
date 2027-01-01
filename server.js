@@ -134,7 +134,7 @@ async function requireWorkspaceAuth(req, res, next) {
       return next();
     }
     if (req.session.ownerAuthenticated === true) {
-      const legacy = await getPool().query("SELECT id FROM tenants WHERE name = 'Legacy owner workspace' ORDER BY id LIMIT 1");
+      const legacy = await getPool().query("SELECT id FROM tenants WHERE name = 'Legacy owner workspace' AND status = 'active' ORDER BY id LIMIT 1");
       if (!legacy.rowCount) return res.status(403).json({ ok: false, error: 'Private workspace is unavailable.' });
       req.auth = { userId: null, tenantId: String(legacy.rows[0].id), legacyOwner: true };
       return next();
@@ -214,7 +214,7 @@ app.post('/api/customer/claim-legacy', requireSameOrigin, async (req, res) => {
   if (!attempt.allowed) { res.set('Retry-After', String(attempt.retryAfterSeconds)); return res.status(429).json({ ok: false, error: 'Too many attempts. Please wait before trying again.' }); }
   try {
     const legacy = await getPool().query(
-      "SELECT id FROM tenants WHERE name = 'Legacy owner workspace' ORDER BY id LIMIT 1"
+      "SELECT id FROM tenants WHERE name = 'Legacy owner workspace' AND status = 'active' ORDER BY id LIMIT 1"
     );
     if (!legacy.rowCount) return res.status(404).json({ ok: false, error: 'The existing private workspace was not found.' });
     const created = await registerCustomer({
