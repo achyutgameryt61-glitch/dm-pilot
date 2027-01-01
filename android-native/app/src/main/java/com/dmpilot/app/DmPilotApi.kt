@@ -52,12 +52,12 @@ class DmPilotApi {
     }
     suspend fun inbox() = withContext(Dispatchers.IO) {
         val j=request("/api/inbox?limit=50")
-        val arr=j.optJSONArray("items") ?: j.optJSONArray("messages") ?: JSONArray()
-        (0 until arr.length()).map { i -> val m=arr.getJSONObject(i); InboxMessage(m.optString("senderId","Instagram user"),m.optString("messageText",m.optString("text","")),m.optString("receivedAt","")) }
+        val arr=j.optJSONArray("messages") ?: JSONArray()
+        (0 until arr.length()).map { i -> val m=arr.getJSONObject(i); InboxMessage(m.optString("senderId","Instagram user"),m.optString("text",""),m.optString("receivedAt","")) }
     }
     suspend fun analytics() = withContext(Dispatchers.IO) {
         val j=request("/api/analytics").optJSONObject("analytics") ?: JSONObject()
-        AnalyticsSummary(j.optInt("received"), j.optInt("confirmedReplies"))
+        AnalyticsSummary(j.optInt("totalMessages"), j.optInt("totalReplies"))
     }
     suspend fun instructions() = withContext(Dispatchers.IO) { request("/api/instructions").optString("instructions") }
     suspend fun saveInstructions(value:String) = withContext(Dispatchers.IO) { request("/api/instructions", "POST", JSONObject().put("instructions", value)) }
