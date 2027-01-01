@@ -58,10 +58,10 @@ async function loadInbox(append=false){
    status.textContent=message.responseSent?'AI reply sent':message.status==='failed'?'Needs attention':message.status==='pending'?'Waiting':'Received';
    meta.append(sender,status);
    const body=document.createElement('div');body.className='message-text';body.textContent=message.text;
-   const time=document.createElement('div');time.className='message-meta';time.style.marginTop='9px';time.textContent=new Date(message.receivedAt).toLocaleString();
+   const time=document.createElement('div');time.className='message-meta message-time';time.textContent=new Date(message.receivedAt).toLocaleString();
    item.append(meta,body,time);
    if(!message.responseSent&&['pending','processed'].includes(message.status)){
-    const testReply=document.createElement('button');testReply.type='button';testReply.className='secondary';testReply.style.marginTop='12px';testReply.textContent='Send one AI test reply';
+    const testReply=document.createElement('button');testReply.type='button';testReply.className='secondary test-reply';testReply.textContent='Send one AI test reply';
     testReply.addEventListener('click',async()=>{
      if(!window.confirm('This sends one real AI-generated Instagram reply to the sender of this DM. Continue?'))return;
      testReply.disabled=true;testReply.textContent='Sending one reply…';$('inbox-note').textContent='';
