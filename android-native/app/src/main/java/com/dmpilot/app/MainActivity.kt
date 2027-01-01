@@ -1,6 +1,8 @@
 package com.dmpilot.app
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -16,6 +18,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +44,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun PilotApp(api: DmPilotApi) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var password by remember { mutableStateOf("") }
     var loggedIn by remember { mutableStateOf(false) }
@@ -126,7 +130,9 @@ private fun PilotApp(api: DmPilotApi) {
                     }, {
                         scope.launch { loading = true; try { api.logout(); loggedIn = false; password = ""; status = null; inbox = emptyList(); automation = null; analytics = null; accounts = emptyList() } catch(e: Exception) { error = e.message } finally { loading = false } }
                     })
-                    else -> HomeScreen(status, automation, inbox.size, accounts) { accountId ->
+                    else -> HomeScreen(status, automation, inbox.size, accounts, onOpenWeb = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.API_BASE_URL)))
+                    }) { accountId ->
                         scope.launch { try { api.selectAccount(accountId); refreshData() } catch(e: Exception) { error = e.message ?: "Could not select account."; loading = false } }
                     }
                 }
@@ -152,7 +158,7 @@ private fun LoginScreen(password: String, onPassword: (String) -> Unit, loading:
 }
 
 @Composable
-private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?, inboxCount: Int, accounts: List<InstagramAccountOption>, onSelect: (String) -> Unit) {
+private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?, inboxCount: Int, accounts: List<InstagramAccountOption>, onOpenWeb: () -> Unit, onSelect: (String) -> Unit) {
     Text("Overview", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -172,7 +178,10 @@ private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?,
                 }
             }
         }
-        if(accounts.isEmpty()) Text("Connect Instagram once from the secure web dashboard, then refresh here.", color = Muted, fontSize = 12.sp)
+        if(accounts.isEmpty()) {
+            Text("Connect Instagram from the secure web dashboard, then return here and refresh.", color = Muted, fontSize = 12.sp)
+            OutlinedButton(onClick = onOpenWeb, modifier = Modifier.fillMaxWidth()) { Text("Open secure web dashboard") }
+        }
     }
     PanelCard { Text("Safety status", color = Color.White, fontWeight = FontWeight.SemiBold); Text(automation?.summary ?: "Readiness information is unavailable.", color = Muted) }
 }
