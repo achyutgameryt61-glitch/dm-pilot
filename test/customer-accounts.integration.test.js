@@ -173,3 +173,54 @@ test('customer registration requires email verification and password reset revok
     await closePool();
   }
 });
+
+test('legacy workspace claim rejects suspended tenants and accepts the active private tenant', {
+  skip: !enabled && 'Set DM_PILOT_TEST_DATABASE_URL to run customer auth integration tests.'
+}, async () => {
+  const legacy = await getPool().query(
+    `SELECT id, status FROM tenants
+      WHERE name = 'Legacy owner workspace'
+      ORDER BY id LIMIT 1`
+  );
+  assert.equal(legacy.rowCount, 1);
+  const tenantId = String(legacy.rows[0].id);
+  const previousStatus = legacy.rows[0].status;
+  const email = `legacy-claim-${randomUUID()}@example.test`;
+  const password = 'legacy-claim-customer-password-123';
+  let registration;
+  try {
+    await getPool().query(
+      "UPDATE tenants SET status = 'suspended' WHERE id = $1",
+      [tenantId]
+    );
+    await assert.rejects(
+      registerCustomer({ email, password, claimLegacyTenantId: tenantId }),
+      /private legacy workspace cannot be claimed/i
+    );
+
+    await getPool().query(
+      "UPDATE tenants SET status = 'active' WHERE id = $1",
+      [tenantId]
+    );
+    registration = await registerCustomer({
+      email,
+      password,
+      claimLegacyTenantId: tenantId
+    });
+    assert.equal(registration.created, true);
+    assert.equal(registration.tenantId, tenantId);
+    assert.equal(await verifyCustomerEmail(registration.verificationToken), true);
+    const identity = await authenticateCustomer({ email, password });
+    assert.ok(identity);
+    assert.equal(identity.tenantId, tenantId);
+  } finally {
+    if (registration?.userId) {
+      await getPool().query('DELETE FROM customer_users WHERE id = $1', [registration.userId]);
+    }
+    await getPool().query(
+      'UPDATE tenants SET status = $2 WHERE id = $1',
+      [tenantId, previousStatus]
+    );
+    await closePool();
+  }
+});
