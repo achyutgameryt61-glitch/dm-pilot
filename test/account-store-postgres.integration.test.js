@@ -16,6 +16,7 @@ import {
   expireUncertainWebhookSends,
   closePool
 } from '../lib/account-store.js';
+import { saveTenantInstagramAccount, saveTenantAccountSettings } from '../lib/tenant-account-store.js';
 
 const enabled = Boolean(process.env.DM_PILOT_TEST_DATABASE_URL);
 
@@ -289,3 +290,73 @@ test('recovery safely requeues stale processing and fails exhausted or uncertain
     await closePool();
   }
 });
+
+
+test('suspending a workspace blocks an already-claimed message at final send reservation', {
+  skip: !enabled && 'Set DM_PILOT_TEST_DATABASE_URL to run PostgreSQL integration tests.'
+}, async () => {
+  const suffix = randomUUID();
+  const instagramUserId = `integration-suspended-${suffix}`;
+  let tenantId;
+  let account;
+  try {
+    const tenant = await getPool().query(
+      "INSERT INTO tenants (name) VALUES ($1) RETURNING id",
+      [`Suspension test workspace ${suffix}`]
+    );
+    tenantId = String(tenant.rows[0].id);
+    account = await saveTenantInstagramAccount({
+      tenantId,
+      instagramUserId,
+      username: 'integration_suspension_test',
+      accessToken: 'suspension-test-token'
+    });
+    await saveTenantAccountSettings(account.id, tenantId, {
+      replyInstructions: 'Reply politely.',
+      automationEnabled: true
+    });
+
+    const eventKey = `suspension-check:${suffix}`;
+    assert.equal((await enqueueIncomingInstagramMessage({
+      eventKey,
+      instagramAccountId: instagramUserId,
+      senderId: 'suspension-test-sender',
+      text: 'This reply must be blocked if the workspace is suspended.',
+      timestamp: Date.now()
+    })).status, 'queued');
+    await getPool().query(
+      "UPDATE webhook_inbox SET received_at = NOW() - INTERVAL '5 seconds' WHERE event_key = $1",
+      [eventKey]
+    );
+
+    const claimed = await claimNextWebhookMessage(5);
+    assert.ok(claimed);
+    assert.equal(claimed.eventKey, eventKey);
+    assert.equal(claimed.account.automationEnabled, true);
+
+    await getPool().query(
+      "UPDATE tenants SET status = 'suspended' WHERE id = $1",
+      [tenantId]
+    );
+
+    assert.equal(
+      await markWebhookMessageSending(claimed.id, claimed.attempts),
+      false,
+      'final reservation must reject a workspace suspended after claim'
+    );
+    assert.equal(
+      await completeWebhookMessage(claimed.id, { expectedAttempt: claimed.attempts }),
+      true,
+      'declined reservation must release the current processing claim'
+    );
+  } finally {
+    if (account) {
+      await getPool().query('DELETE FROM instagram_accounts WHERE id = $1', [account.id]);
+    }
+    if (tenantId) {
+      await getPool().query('DELETE FROM tenants WHERE id = $1', [tenantId]);
+    }
+    await closePool();
+  }
+});
+
