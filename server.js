@@ -370,7 +370,7 @@ app.post('/api/ai/test', requireSameOrigin, async (req, res) => {
 
 app.post('/api/inbox/:id/test-reply', requireSameOrigin, async (req, res) => {
   if (!req.session.igAccountId) return res.status(401).json({ ok: false, error: 'Connect and select an Instagram account first.' });
-  if (!/^\\d+$/.test(String(req.params.id || ''))) return res.status(400).json({ ok: false, error: 'Invalid inbox message.' });
+  if (!/^\d+$/.test(String(req.params.id || ''))) return res.status(400).json({ ok: false, error: 'Invalid inbox message.' });
   let reserved;
   try {
     const account = await getInstagramAccount(req.session.igAccountId);
