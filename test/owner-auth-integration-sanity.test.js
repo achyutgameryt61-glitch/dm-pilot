@@ -42,6 +42,15 @@ test('customer and legacy-owner password fields have accessible show/hide contro
   assert.match(script, /function setAuthMode\(mode\)\{\s*clearLoginPasswords\(\);/);
 });
 
+test('verification resend is offered only in customer login and calls the generic resend endpoint', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const script = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(html, /id="resend-verification"/);
+  assert.match(script, /\$\('resend-verification'\)\.classList\.toggle\('hidden',owner\|\|register\)/);
+  assert.match(script, /\/api\/customer\/verification\/resend/);
+  assert.match(script, /If the account is awaiting verification/);
+});
+
 test('workspace middleware is mounted before protected API and Meta OAuth routes', async () => {
   const server = await readFile(new URL('../server.js', import.meta.url), 'utf8');
   const ownerLogin = server.indexOf("app.post('/api/owner/login'");
