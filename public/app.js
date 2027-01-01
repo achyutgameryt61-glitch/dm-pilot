@@ -88,6 +88,13 @@ async function loadAnalytics(){ $('analytics-note').textContent='Loading account
 $('refresh-analytics').addEventListener('click',loadAnalytics);
 document.querySelectorAll('.nav').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.nav').forEach(item=>item.classList.remove('active'));button.classList.add('active');const tab=button.dataset.tab;$('home-view').classList.toggle('hidden',tab!=='Home');$('inbox-view').classList.toggle('open',tab==='Inbox');$('settings-view').classList.toggle('open',tab==='Settings');$('analytics-view').classList.toggle('open',tab==='Analytics');$('automation-view').classList.toggle('open',tab==='Automation');if(tab==='Inbox')loadInbox();else if(tab==='Settings')loadInstructions();else if(tab==='Analytics')loadAnalytics();else if(tab==='Automation')loadAutomationReadiness();}));
 async function loadAutomationReadiness(){const list=$('automation-checks');list.innerHTML='<div class="message-empty">Checking account safety requirements…</div>';try{const response=await fetch('/api/automation/status',{headers:{Accept:'application/json'}});if(response.status===401){$('automation-page-state').textContent='Not connected';$('automation-summary').textContent='Connect and select an Instagram account to check its readiness.';list.innerHTML='<div class="message-empty">No account is selected.</div>';return;}const data=await response.json();if(!response.ok)throw new Error(data.error||'Readiness check unavailable');const r=data.readiness;$('automation-page-state').textContent=r.automationEnabled?'Enabled':r.canEnable?'Ready':'Locked';$('automation-summary').textContent=r.summary;$('automation-state').textContent=r.automationEnabled?'Enabled':'Paused';$('preview-toggle').textContent=r.automationEnabled?'Pause Automation':'Enable Automation';list.innerHTML='';for(const check of r.checks){const row=document.createElement('div');row.className='readiness-row';const mark=document.createElement('div');mark.className='readiness-mark'+(check.ready?' ready':'');mark.textContent=check.ready?'✓':'•';const copy=document.createElement('div');copy.className='readiness-copy';const title=document.createElement('strong');title.textContent=check.label;const detail=document.createElement('span');detail.textContent=check.detail;copy.append(title,detail);row.append(mark,copy);list.append(row);}}catch(error){$('automation-page-state').textContent='Unavailable';$('automation-summary').textContent=error.message;list.innerHTML='';}}
+const authChangeKey='dmPilotAuthChanged';
+function broadcastAuthChange(){
+ try{localStorage.setItem(authChangeKey,String(Date.now()));}catch{}
+}
+window.addEventListener('storage',event=>{
+ if(event.key===authChangeKey)window.location.reload();
+});
 let authMode='login';
 function setAuthMode(mode){
  authMode=mode;
@@ -129,7 +136,7 @@ $('customer-login-form').addEventListener('submit',async event=>{
   }
   const response=await fetch('/api/customer/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email,password})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Sign in failed.');
-  $('customer-password').value='';window.location.reload();
+  $('customer-password').value='';broadcastAuthChange();window.location.reload();
  }catch(err){error.textContent=err.message==='Failed to fetch'?'Could not reach DM Pilot. Check your connection.':err.message;}
  finally{button.disabled=false;button.textContent=authMode==='owner'?'Unlock dashboard':authMode==='register'?'Create account':'Sign in';}
 });
@@ -159,7 +166,7 @@ async function processAccountLink(){
   if(password){
    try{
     const response=await fetch('/api/customer/password-reset/complete',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token:resetToken,password})});
-    const data=await response.json();$('owner-login-error').textContent=data.message||data.error||'Password reset complete.';
+    const data=await response.json();$('owner-login-error').textContent=data.message||data.error||'Password reset complete.';if(response.ok)broadcastAuthChange();
    }catch{$('owner-login-error').textContent='Could not reset your password. Please try again.';}
   }
   history.replaceState(null,'',location.pathname);
@@ -207,7 +214,7 @@ $('owner-logout').addEventListener('click',async()=>{
  try{
   const response=await fetch('/api/customer/logout',{method:'POST',headers:{Accept:'application/json'},credentials:'same-origin'});
   if(!response.ok)throw new Error();
-  window.location.reload();
+  broadcastAuthChange();window.location.reload();
  }catch{$('owner-login-error').textContent='Could not log out. Please retry.';}
 });
 processAccountLink().finally(initializeOwnerAccess);
