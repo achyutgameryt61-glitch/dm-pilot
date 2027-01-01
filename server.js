@@ -14,6 +14,7 @@ import { applySecurityHeaders } from './lib/security-headers.js';
 import { checkDatabaseReadiness } from './lib/runtime-health.js';
 import { isValidInboxCursor, buildInboxPage } from './lib/inbox-pagination.js';
 import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
+import { generateInstagramReply } from './lib/ai-reply.js';
 import { subscribeInstagramAccountToMessages } from './lib/meta-webhooks.js';
 import { getPool, saveInstagramAccount, getInstagramAccount, saveAccountSettings, getAccountSettings, getAccountAnalytics, getAccountInboxMessages, deactivateInstagramAccount, enqueueIncomingInstagramMessage } from './lib/account-store.js';
 
@@ -343,6 +344,26 @@ app.get('/api/analytics', requireSameOrigin, async (req, res) => {
   } catch (error) {
     console.error('Loading analytics failed:', error.message);
     return res.status(503).json({ ok: false, error: 'Could not load analytics from persistent storage.' });
+  }
+});
+
+app.post('/api/ai/test', requireSameOrigin, async (req, res) => {
+  if (!req.session.igAccountId) {
+    return res.status(401).json({ ok: false, error: 'Connect and select an Instagram account first.' });
+  }
+  try {
+    const reply = await generateInstagramReply({
+      incomingText: 'This is a private DM Pilot AI connectivity test. Reply with exactly: DM Pilot AI test successful.',
+      replyInstructions: 'For this connectivity test, return exactly: DM Pilot AI test successful.'
+    });
+    console.info('AI provider connectivity test succeeded.');
+    return res.json({ ok: true, reply });
+  } catch (error) {
+    console.warn('AI provider connectivity test failed:', error.providerStatus || 'request_error');
+    return res.status(502).json({
+      ok: false,
+      error: 'AI test failed. Check AI_API_KEY, AI_BASE_URL, and AI_MODEL in Render environment variables.'
+    });
   }
 });
 
