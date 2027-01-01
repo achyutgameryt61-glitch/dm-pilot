@@ -8,9 +8,9 @@ A customer must authenticate before any customer data is loaded. The backend—n
 
 ## Current state and release blocker
 
-The current backend is a **single-owner installation**, not a shared multi-customer SaaS. It uses one `APP_OWNER_PASSWORD_HASH` owner identity, stores Instagram accounts globally in one database, and the account discovery endpoint lists all active Instagram accounts in that database.
+The **deployed Render service and production base branch** remain a single-owner installation, not a shared multi-customer SaaS. Production has not been updated with the customer-tenant draft and must not be treated as a multi-customer service.
 
-Therefore the current deployment must not be opened to unrelated customers. Do not onboard multiple customers, share the owner password, or enable live automation for a shared customer service until the controls below are implemented and tested.
+Draft PR #6 (`security/tenant-account-isolation`) contains the first customer-identity and tenant-isolation implementation, but it is still unmerged and undeployed. Its code and CI results do not change the live service. Do not onboard unrelated customers to production, share the legacy owner password, or enable live automation for a shared service.
 
 ## Required customer experience
 
@@ -100,16 +100,17 @@ Do not market or operate DM Pilot as a shared multi-customer service until indiv
 
 The current draft pull request contains the first implementation layer:
 
-- Customer users, workspaces, memberships, email-verification tokens, password-reset tokens, login-lockout fields, and session-version fields.
-- Database migrations assign pre-existing Instagram data to a private legacy workspace.
-- Customer password hashing and verification use Node.js scrypt with fixed, bounded parameters.
-- Verification and password-reset tokens are stored as SHA-256 hashes, expire, and are one-time use. Verification resend invalidates the previous link; failed email delivery cleanup is fenced to the exact token that failed.
-- Password reset requests and completions serialize on the customer row, leaving at most one valid reset link. Password reset increments the user's session version; authenticated requests compare the session version with the current database value.
-- Customer registration, verification, resend, login, logout, and reset endpoints exist. Password reset and resend responses are generic for known and unknown emails. Email delivery uses a server-side Resend HTTPS API key; it is never sent to clients.
-- Customer auth throttles use database-backed per-IP and per-email buckets; expired rate-limit keys are periodically pruned without clearing active lockouts.
-- Account discovery, account selection, settings, inbox, analytics, and test-reply reservation have tenant-scoped storage functions.
-- Instagram account IDs remain globally unique and a connection update is rejected if the account belongs to another tenant.
-- Existing owner data can be claimed by a customer login only after the original owner authenticates with the legacy owner password.
-- The web dashboard and native Android app have customer login/registration entry points.
+- Customer users, workspaces, memberships, email-verification tokens, password-reset tokens, login-lockout fields, and session-version fields, with migrations assigning pre-existing Instagram data to a private legacy workspace.
+- Customer passwords use fixed, bounded Node.js scrypt parameters. Verification and password-reset tokens are stored as SHA-256 hashes, expire, and are one-time use.
+- Verification resend invalidates the prior link; failed-delivery cleanup is fenced to the exact token that failed. Verification, resend, cleanup, and password-reset transactions use a consistent customer-first lock order.
+- Password-reset requests and completions serialize on the customer row so only one reset link is valid at a time. Password reset increments the user's session version and revokes existing sessions.
+- Registration, verification, resend, login, logout, reset, and legacy-claim endpoints exist. Registration, reset, and resend use generic responses; database lookups and email delivery for these flows are deferred so account existence is not exposed through response timing.
+- Customer auth throttles use database-backed per-IP and per-email buckets. Expired rate-limit keys are periodically pruned without clearing active lockouts.
+- Legacy-owner access and legacy claims require an active legacy workspace. The original owner password remains a migration/claim path, not the normal customer login.
+- Account discovery, account selection, settings, inbox, analytics, test-reply reservation, and automation operations use tenant-scoped storage functions. Instagram account IDs remain globally unique and cannot be reassigned across tenants by a normal connection update.
+- Worker lookups join inbox, Instagram account, and settings using matching tenant IDs. Send reservation rechecks that the account is active, tenant IDs match, and automation is still enabled. Ambiguous Meta send outcomes are not automatically retried, reducing duplicate-reply risk.
+- The web dashboard has accessible show/hide password controls, clears hidden passwords on mode changes, and supports verification resend. The native app has customer login/registration/reset/resend, host-scoped in-memory cookies, single-account auto-selection only when unambiguous, cursor-based inbox pagination, and a secure browser handoff for OAuth.
 
-This is **not yet a release-ready multi-tenant system**. The current draft has passing backend regression CI and Android CI, including native cookie-isolation unit tests, but CI is not a substitute for a full security review or real-world validation. Remaining release gates include completing the route-by-route and worker/webhook review, rehearsing migrations against a safe production-like database backup, verifying the real email sender/domain and customer email flows, configuring stable Android release signing, and completing end-to-end device tests. Meta App Review/Business Verification and permission approval are also separate requirements for broader customer onboarding. The shared service must remain unavailable to outside customers until these gates pass.
+This remains **a draft, not a release-ready multi-tenant service**. Backend CI has passed 120 tests on a recent revision; the current branch has since gained additional regression coverage and must finish a fresh full CI run. Earlier Android CI revisions passed unit tests, lint, and Debug/Release compile checks, but the current branch head must also finish its Android run. CI is not a substitute for real-world validation or an independent security assessment.
+
+Remaining release gates include rehearsing migrations against a safe production-like database backup, testing the real email sender/domain and customer email flows, supplying an app-owner-controlled stable Android signing keystore through protected secrets, and completing end-to-end device tests. Meta App Review, Business Verification, and permission approval are separate requirements for broader customer onboarding. No changes from this draft are deployed to production; keep the shared service closed to outside customers and live automation disabled until all gates are satisfied.
