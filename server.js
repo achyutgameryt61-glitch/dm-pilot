@@ -34,8 +34,8 @@ if (isProduction && !process.env.DATABASE_URL) {
 if (isProduction && !/^[a-f0-9]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || '')) {
   throw new Error('TOKEN_ENCRYPTION_KEY must be a 64-character hexadecimal key in production.');
 }
-if (isProduction && !isValidAppOwnerPasswordHash(process.env.APP_OWNER_PASSWORD_HASH || '')) {
-  throw new Error('APP_OWNER_PASSWORD_HASH must be a valid DM Pilot scrypt password hash in production.');
+if (isProduction && process.env.LEGACY_OWNER_LOGIN === 'true' && !isValidAppOwnerPasswordHash(process.env.APP_OWNER_PASSWORD_HASH || '')) {
+  throw new Error('APP_OWNER_PASSWORD_HASH must be a valid DM Pilot scrypt password hash when legacy owner login is enabled.');
 }
 if (isProduction && (typeof process.env.SESSION_SECRET !== 'string' || Buffer.byteLength(process.env.SESSION_SECRET, 'utf8') < 32)) {
   throw new Error('SESSION_SECRET must contain at least 32 bytes in production.');
@@ -284,8 +284,8 @@ app.post('/api/owner/login', requireSameOrigin, async (req, res) => {
   }
 });
 
-app.use('/api', requireOwnerAuth);
-app.use('/auth', requireOwnerAuth);
+app.use('/api', requireWorkspaceAuth);
+app.use('/auth', requireWorkspaceAuth);
 
 app.post('/api/owner/logout', requireSameOrigin, (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -365,7 +365,8 @@ app.get('/auth/meta/callback', async (req, res) => {
       } catch (webhookError) {
         console.warn('Instagram account messaging webhook subscription failed:', webhookError.metaType || 'permission/configuration');
       }
-      await saveInstagramAccount({
+      await saveTenantInstagramAccount({
+        tenantId: req.auth.tenantId,
         instagramUserId: account.id,
         username: account.username,
         accessToken: token.accessToken,
