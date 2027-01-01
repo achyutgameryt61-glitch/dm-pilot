@@ -127,7 +127,7 @@ async function requireWorkspaceAuth(req, res, next) {
   try {
     if (req.session.customerUserId) {
       const identity = await getCustomerSessionIdentity(req.session.customerUserId);
-      if (!identity || String(req.session.tenantId) !== identity.tenantId) {
+      if (!identity || String(req.session.tenantId) !== identity.tenantId || Number(req.session.sessionVersion) !== identity.sessionVersion) {
         req.session.destroy(() => {});
         res.clearCookie('dm_pilot.sid');
         return res.status(401).json({ ok: false, code: 'CUSTOMER_LOGIN_REQUIRED', error: 'Please sign in again.' });
@@ -211,7 +211,7 @@ app.post('/api/customer/login', requireSameOrigin, async (req, res) => {
     const identity = await authenticateCustomer({ email: req.body?.email, password: req.body?.password });
     if (!identity) return res.status(401).json({ ok: false, error: 'Email or password is incorrect, or email verification is still required.' });
     await new Promise((resolve, reject) => req.session.regenerate((error) => error ? reject(error) : resolve()));
-    req.session.customerUserId = identity.userId; req.session.tenantId = identity.tenantId; req.session.customerEmail = identity.email;
+    req.session.customerUserId = identity.userId; req.session.tenantId = identity.tenantId; req.session.customerEmail = identity.email; req.session.sessionVersion = identity.sessionVersion;
     req.session.igAccountId = null; req.session.igUsername = null; req.session.igAccounts = [];
     await saveSession(req); loginLimiter.reset(req.ip || 'unknown');
     return res.json({ ok: true, authenticated: true, email: identity.email });
