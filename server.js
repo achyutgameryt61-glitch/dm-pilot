@@ -372,10 +372,12 @@ app.post('/api/inbox/:id/test-reply', requireSameOrigin, async (req, res) => {
   if (!req.session.igAccountId) return res.status(401).json({ ok: false, error: 'Connect and select an Instagram account first.' });
   if (!/^\d+$/.test(String(req.params.id || ''))) return res.status(400).json({ ok: false, error: 'Invalid inbox message.' });
   let reserved;
+  let stage = 'account_lookup';
   try {
     const account = await getInstagramAccount(req.session.igAccountId);
     if (!account) return res.status(404).json({ ok: false, error: 'Instagram account is not connected.' });
     if (!account.accessToken) return res.status(409).json({ ok: false, error: 'Reconnect Instagram before testing message sending.' });
+    stage = 'reserve_message';
     reserved = await reserveOneOffTestReply(req.params.id, account.id);
     if (!reserved) return res.status(409).json({ ok: false, error: 'This message is already replied to, outside the reply window, or not eligible for a one-time test.' });
     if (!isWithinInstagramReplyWindow(reserved.timestamp)) {
@@ -383,23 +385,34 @@ app.post('/api/inbox/:id/test-reply', requireSameOrigin, async (req, res) => {
       await failWebhookMessageSend(reserved.id, reserved.attempts, error);
       return res.status(409).json({ ok: false, error: error.message });
     }
+    stage = 'load_reply_settings';
     const settings = await getAccountSettings(account.id);
+    stage = 'ai_generate_reply';
     const reply = await generateInstagramReply({
       incomingText: reserved.messageText,
       replyInstructions: settings.replyInstructions
     });
+    stage = 'instagram_send_api';
     const sent = await sendInstagramTextMessage({
       instagramUserId: account.instagramUserId,
       recipientId: reserved.senderId,
       accessToken: account.accessToken,
       text: reply
     });
-    await completeWebhookMessage(reserved.id, { responseSent: true, expectedAttempt: reserved.attempts });
+    stage = 'save_send_confirmation';
+    const completed = await completeWebhookMessage(reserved.id, { responseSent: true, expectedAttempt: reserved.attempts });
+    if (!completed) throw new Error('Meta confirmed the send, but DM Pilot could not persist the confirmation; manual review required.');
     console.info('One-off Instagram test reply sent successfully.');
     return res.json({ ok: true, reply, messageId: sent.messageId });
   } catch (error) {
     if (reserved) await failWebhookMessageSend(reserved.id, reserved.attempts, error).catch(() => {});
-    console.warn('One-off Instagram test reply failed:', error.providerStatus || error.metaCode || 'request_error');
+    console.warn('One-off Instagram test reply failed:', JSON.stringify({
+      stage,
+      errorName: error?.name || 'Error',
+      providerStatus: error.providerStatus || null,
+      metaCode: error.metaCode || null,
+      message: String(error?.message || 'Unknown error').slice(0, 240)
+    }));
     return res.status(502).json({ ok: false, error: 'The one-time Instagram reply could not be confirmed. Check Render logs; do not retry the same message automatically.' });
   }
 });
