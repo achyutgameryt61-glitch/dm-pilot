@@ -141,7 +141,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
   } finally {
     if (cookieA) await request('/api/customer/logout', { method: 'POST', cookie: cookieA }).catch(() => {});
     if (cookieB) await request('/api/customer/logout', { method: 'POST', cookie: cookieB }).catch(() => {});
-    server.close();
+    await new Promise((resolve) => server.close(resolve));
     if (userA?.userId) await pool.query('DELETE FROM customer_users WHERE id = $1', [userA.userId]);
     if (userB?.userId) await pool.query('DELETE FROM customer_users WHERE id = $1', [userB.userId]);
     if (userA?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [userA.tenantId]);
