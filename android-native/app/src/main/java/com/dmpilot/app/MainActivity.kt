@@ -202,6 +202,7 @@ private fun LoginScreen(
     val registerMode = mode == "register"
     val resetMode = mode == "reset"
     var passwordVisible by remember(mode) { mutableStateOf(false) }
+    LaunchedEffect(password) { if (password.isEmpty()) passwordVisible = false }
     Column(
         Modifier.fillMaxSize().background(Ink).windowInsetsPadding(WindowInsets.safeDrawing).padding(26.dp),
         verticalArrangement = Arrangement.Center
