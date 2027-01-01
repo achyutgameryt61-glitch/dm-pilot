@@ -223,6 +223,14 @@ async function processAccountLink(){
 }
 async function initializeOwnerAccess(){
  const login=$('owner-login'),shell=document.querySelector('.shell'),nav=document.querySelector('.bottom'),logout=$('owner-logout');
+ // A one-time reset link takes precedence over an existing customer session.
+ // Password reset revokes that session version, so keep the reset form visible.
+ if(pendingPasswordResetToken){
+  login.classList.remove('hidden');
+  shell.classList.add('hidden');
+  nav.classList.add('hidden');
+  return;
+ }
  if(location.protocol==='file:'){login.classList.add('hidden');shell.classList.remove('hidden');nav.classList.remove('hidden');return;}
  try{
   const customerResponse=await fetch('/api/customer/status',{headers:{Accept:'application/json'},credentials:'same-origin'});
