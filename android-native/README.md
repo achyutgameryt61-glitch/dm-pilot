@@ -24,4 +24,6 @@ Open this directory as an Android Gradle project, or use the native Android GitH
 - Verify inbox pagination and all API response mappings against the deployed backend.
 - Device-test customer login, workspace/account isolation, account switching, inbox, analytics, settings, process death, and network failure.
 - Verify native automation enable/pause against the same end-to-end safety gates and manual test protocol before release.
-- Configure stable production signing and secure key backup; unsigned or debug-signed CI artifacts are test-only.
+- Configure stable production signing with a keystore owned and backed up by the app owner. Never commit the keystore or passwords. GitHub Actions accepts these repository secrets: `DM_PILOT_RELEASE_KEYSTORE_BASE64`, `DM_PILOT_RELEASE_STORE_PASSWORD`, `DM_PILOT_RELEASE_KEY_ALIAS`, and `DM_PILOT_RELEASE_KEY_PASSWORD`. The Gradle build rejects partial signing configuration; without all values, the Release variant is only an unsigned compile check.
+- Keep a secure offline backup of the keystore. Losing it can prevent future updates from installing over the signed app.
+- Unsigned or debug-signed CI artifacts are test-only.
