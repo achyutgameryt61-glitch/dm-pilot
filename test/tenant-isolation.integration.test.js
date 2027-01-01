@@ -10,7 +10,8 @@ import {
   saveTenantAccountSettings,
   getTenantAccountAnalytics,
   getTenantInboxMessages,
-  reserveTenantTestReply
+  reserveTenantTestReply,
+  canSendTenantTestReply
 } from '../lib/tenant-account-store.js';
 
 const enabled = Boolean(process.env.DM_PILOT_TEST_DATABASE_URL);
@@ -134,6 +135,53 @@ test('two customer tenants cannot list, read, configure, or reply to each other 
       assert.equal(item.account.automationEnabled, true);
       await completeWebhookMessage(item.id, { expectedAttempt: item.attempts });
     }
+
+    // A manually initiated one-time reply is reserved while the workspace is
+    // active, but the final send gate must reject it if the workspace is
+    // suspended during AI generation.
+    const manualEvent = {
+      eventKey: 'tenant-a-manual-send:' + suffix,
+      instagramAccountId: 'tenant-a-' + suffix,
+      senderId: 'sender-a-manual',
+      text: 'Manual reply suspension check.',
+      timestamp: Date.now()
+    };
+    assert.equal((await enqueueIncomingInstagramMessage(manualEvent)).status, 'queued');
+    await pool.query(
+      "UPDATE webhook_inbox SET received_at = NOW() - INTERVAL '5 seconds' WHERE event_key = $1",
+      [manualEvent.eventKey]
+    );
+    const manualInbox = await getTenantInboxMessages(accountA.id, String(tenantA), 20);
+    const manualMessage = manualInbox.find((item) => item.text === manualEvent.text);
+    assert.ok(manualMessage);
+    const manualReservation = await reserveTenantTestReply(
+      manualMessage.id, accountA.id, String(tenantA)
+    );
+    assert.ok(manualReservation);
+    assert.equal(
+      await canSendTenantTestReply(
+        manualReservation.id, accountA.id, String(tenantA), manualReservation.attempts
+      ),
+      true
+    );
+
+    await pool.query(
+      "UPDATE tenants SET status = 'suspended' WHERE id = $1",
+      [tenantA]
+    );
+    assert.equal(
+      await canSendTenantTestReply(
+        manualReservation.id, accountA.id, String(tenantA), manualReservation.attempts
+      ),
+      false,
+      'manual reply send gate must reject a workspace suspended after reservation'
+    );
+    assert.equal(
+      await completeWebhookMessage(manualReservation.id, {
+        expectedAttempt: manualReservation.attempts
+      }),
+      true
+    );
   } finally {
     if (tenantA) await pool.query('DELETE FROM tenants WHERE id = $1', [tenantA]);
     if (tenantB) await pool.query('DELETE FROM tenants WHERE id = $1', [tenantB]);
