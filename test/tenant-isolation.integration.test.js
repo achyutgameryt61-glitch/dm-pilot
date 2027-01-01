@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { getPool, enqueueIncomingInstagramMessage, closePool } from '../lib/account-store.js';
+import {
+  listTenantInstagramAccounts,
+  getTenantInstagramAccount,
+  saveTenantInstagramAccount,
+  getTenantAccountSettings,
+  saveTenantAccountSettings,
+  getTenantAccountAnalytics,
+  getTenantInboxMessages,
+  reserveTenantTestReply
+} from '../lib/tenant-account-store.js';
+
+const enabled = Boolean(process.env.DM_PILOT_TEST_DATABASE_URL);
+
+test('two customer tenants cannot list, read, configure, or reply to each other accounts and inboxes', {
+  skip: !enabled && 'Set DM_PILOT_TEST_DATABASE_URL to run tenant isolation integration tests.'
+}, async () => {
+  const pool = getPool();
+  const suffix = randomUUID();
+  let tenantA;
+  let tenantB;
+  try {
+    tenantA = (await pool.query(
+      "INSERT INTO tenants (name) VALUES ($1) RETURNING id", ['Tenant A ' + suffix]
+    )).rows[0].id;
+    tenantB = (await pool.query(
+      "INSERT INTO tenants (name) VALUES ($1) RETURNING id", ['Tenant B ' + suffix]
+    )).rows[0].id;
+
+    const accountA = await saveTenantInstagramAccount({
+      tenantId: String(tenantA),
+      instagramUserId: 'tenant-a-' + suffix,
+      username: 'tenant_a_private',
+      accessToken: 'private-token-a'
+    });
+    const accountB = await saveTenantInstagramAccount({
+      tenantId: String(tenantB),
+      instagramUserId: 'tenant-b-' + suffix,
+      username: 'tenant_b_private',
+      accessToken: 'private-token-b'
+    });
+
+    assert.deepEqual(
+      (await listTenantInstagramAccounts(String(tenantA))).map((account) => account.username),
+      ['tenant_a_private']
+    );
+    assert.deepEqual(
+      (await listTenantInstagramAccounts(String(tenantB))).map((account) => account.username),
+      ['tenant_b_private']
+    );
+    assert.equal(await getTenantInstagramAccount('tenant-b-' + suffix, String(tenantA)), null);
+    assert.equal(await getTenantInstagramAccount('tenant-a-' + suffix, String(tenantB)), null);
+    assert.equal((await getTenantInstagramAccount('tenant-a-' + suffix, String(tenantA))).accessToken, 'private-token-a');
+
+    await saveTenantAccountSettings(accountA.id, String(tenantA), {
+      replyInstructions: 'Private instructions for A.',
+      automationEnabled: false
+    });
+    await saveTenantAccountSettings(accountB.id, String(tenantB), {
+      replyInstructions: 'Private instructions for B.',
+      automationEnabled: false
+    });
+    assert.equal((await getTenantAccountSettings(accountA.id, String(tenantA))).replyInstructions, 'Private instructions for A.');
+    assert.equal((await getTenantAccountSettings(accountA.id, String(tenantB))).replyInstructions, '');
+    assert.equal((await getTenantAccountSettings(accountB.id, String(tenantA))).replyInstructions, '');
+
+    const eventA = {
+      eventKey: 'tenant-a-event:' + suffix,
+      instagramAccountId: 'tenant-a-' + suffix,
+      senderId: 'sender-a',
+      text: 'Private DM for tenant A',
+      timestamp: Date.now()
+    };
+    const eventB = {
+      eventKey: 'tenant-b-event:' + suffix,
+      instagramAccountId: 'tenant-b-' + suffix,
+      senderId: 'sender-b',
+      text: 'Private DM for tenant B',
+      timestamp: Date.now()
+    };
+    assert.equal((await enqueueIncomingInstagramMessage(eventA)).status, 'queued');
+    assert.equal((await enqueueIncomingInstagramMessage(eventB)).status, 'queued');
+
+    const inboxA = await getTenantInboxMessages(accountA.id, String(tenantA), 20);
+    const inboxB = await getTenantInboxMessages(accountB.id, String(tenantB), 20);
+    assert.equal(inboxA.length, 1);
+    assert.equal(inboxB.length, 1);
+    assert.equal(inboxA[0].text, eventA.text);
+    assert.equal(inboxB[0].text, eventB.text);
+    assert.equal((await getTenantInboxMessages(accountA.id, String(tenantB), 20)).length, 0);
+    assert.equal((await getTenantInboxMessages(accountB.id, String(tenantA), 20)).length, 0);
+
+    const analyticsA = await getTenantAccountAnalytics(accountA.id, String(tenantA));
+    const analyticsB = await getTenantAccountAnalytics(accountB.id, String(tenantB));
+    assert.equal(analyticsA.totalMessages, 1);
+    assert.equal(analyticsB.totalMessages, 1);
+    assert.equal((await getTenantAccountAnalytics(accountA.id, String(tenantB))).totalMessages, 0);
+
+    const crossTenantReply = await reserveTenantTestReply(
+      inboxB[0].id, accountB.id, String(tenantA)
+    );
+    assert.equal(crossTenantReply, null);
+  } finally {
+    if (tenantA) await pool.query('DELETE FROM tenants WHERE id = $1', [tenantA]);
+    if (tenantB) await pool.query('DELETE FROM tenants WHERE id = $1', [tenantB]);
+    await closePool();
+  }
+});
+
+test('tenant-scoped storage refuses missing or malformed tenant context', async () => {
+  await assert.rejects(listTenantInstagramAccounts(undefined), /Authenticated tenant context/);
+  await assert.rejects(listTenantInstagramAccounts('not-a-tenant'), /Authenticated tenant context/);
+  await assert.rejects(getTenantAccountSettings(1, null), /Authenticated tenant context/);
+});
