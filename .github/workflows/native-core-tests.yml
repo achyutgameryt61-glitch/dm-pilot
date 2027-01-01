@@ -41,12 +41,13 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/dmpilot_test
       DM_PILOT_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/dmpilot_test
       DATABASE_SSL: disable
-      TOKEN_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 20
+      - name: Generate ephemeral test encryption key
+        run: echo "TOKEN_ENCRYPTION_KEY=$(node -e \"process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))\")" >> "$GITHUB_ENV"
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Audit production dependencies
