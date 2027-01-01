@@ -44,6 +44,8 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Apply PostgreSQL migrations
         run: npm run db:migrate
       - name: Run core and PostgreSQL integration tests
