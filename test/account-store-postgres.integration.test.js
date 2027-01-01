@@ -231,7 +231,7 @@ test('recovery safely requeues stale processing and fails exhausted or uncertain
       }
     }
     await getPool().query(
-      \`UPDATE webhook_inbox AS parent
+      `UPDATE webhook_inbox AS parent
           SET status = CASE
                 WHEN parent.event_key LIKE 'recovery-uncertain-parent:%' THEN 'sending'
                 ELSE 'processing'
@@ -249,15 +249,15 @@ test('recovery safely requeues stale processing and fails exhausted or uncertain
                 ELSE NULL
               END
         WHERE parent.event_key = ANY($1::text[])
-          AND parent.event_key LIKE '%parent:%'\`,
+          AND parent.event_key LIKE '%parent:%'`,
       [eventKeys]
     );
     for (const pair of pairs) {
       await getPool().query(
-        \`UPDATE webhook_inbox AS child
+        `UPDATE webhook_inbox AS child
             SET status = 'batched', batch_leader_id = parent.id
            FROM webhook_inbox AS parent
-          WHERE child.event_key = $1 AND parent.event_key = $2\`,
+          WHERE child.event_key = $1 AND parent.event_key = $2`,
         [pair.childEventKey, pair.parentEventKey]
       );
     }
@@ -268,9 +268,9 @@ test('recovery safely requeues stale processing and fails exhausted or uncertain
     assert.equal(Number(recovery.uncertain_sends), 1);
 
     const states = await getPool().query(
-      \`SELECT event_key, status, last_error
+      `SELECT event_key, status, last_error
          FROM webhook_inbox
-        WHERE event_key = ANY($1::text[])\`,
+        WHERE event_key = ANY($1::text[])`,
       [eventKeys]
     );
     const byKey = new Map(states.rows.map((row) => [row.event_key, row]));
