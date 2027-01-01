@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { getPool, closePool } from '../lib/account-store.js';
 import {
   registerCustomer,
@@ -26,6 +26,24 @@ test('database-backed customer auth rate limits are atomic and shared across app
     const blocked = await consumeCustomerAuthRateLimit({ scope: 'login', clientKey, maxAttempts: 2, windowSeconds: 60 });
     assert.equal(blocked.allowed, false);
     assert.ok(blocked.retryAfterSeconds > 0);
+
+    // Simulate the original fixed window expiring while the explicit lockout
+    // is still active. The blocked state must survive that rollover.
+    const keyHash = createHmac('sha256', process.env.SESSION_SECRET)
+      .update('login\\0' + clientKey)
+      .digest('hex');
+    await getPool().query(
+      `UPDATE customer_auth_rate_limits
+          SET window_started_at = NOW() - INTERVAL '61 seconds'
+        WHERE key_hash = $1`,
+      [keyHash]
+    );
+    const stillBlocked = await consumeCustomerAuthRateLimit({
+      scope: 'login', clientKey, maxAttempts: 2, windowSeconds: 60
+    });
+    assert.equal(stillBlocked.allowed, false);
+    assert.ok(stillBlocked.retryAfterSeconds > 0);
+    await getPool().query('DELETE FROM customer_auth_rate_limits WHERE key_hash = $1', [keyHash]);
   } finally {
     if (previousSecret === undefined) delete process.env.SESSION_SECRET;
     else process.env.SESSION_SECRET = previousSecret;
