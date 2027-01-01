@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal class SessionCookieJar : CookieJar {
     private val values = ConcurrentHashMap<String, List<Cookie>>()
 
+    @Synchronized
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         val now = System.currentTimeMillis()
         val merged = values[url.host].orEmpty()
@@ -24,13 +25,15 @@ internal class SessionCookieJar : CookieJar {
         values[url.host] = merged
     }
 
+    @Synchronized
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
         val valid = values[url.host].orEmpty()
             .filter { it.expiresAt > System.currentTimeMillis() }
         values[url.host] = valid
-        return valid
+        return valid.filter { it.matches(url) }
     }
 
+    @Synchronized
     fun clear() {
         values.clear()
     }
