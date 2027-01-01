@@ -52,6 +52,20 @@ test('verification resend is offered only in customer login and calls the generi
   assert.match(script, /If the account is awaiting verification/);
 });
 
+test('public policy pages describe customer accounts, email, AI, retention and deletion', async () => {
+  const privacy = await readFile(new URL('../public/privacy.html', import.meta.url), 'utf8');
+  const terms = await readFile(new URL('../public/terms.html', import.meta.url), 'utf8');
+  const deletion = await readFile(new URL('../public/data-deletion.html', import.meta.url), 'utf8');
+  assert.match(privacy, /password-derived hash/);
+  assert.match(privacy, /verification and password-reset messages/i);
+  assert.match(privacy, /AI provider/);
+  assert.match(privacy, /inbox records.*do not currently have an automatic application-level history limit/i);
+  assert.match(terms, /Automated sending is disabled by default/i);
+  assert.match(terms, /private workspace/);
+  assert.match(deletion, /registered DM Pilot email address/i);
+  assert.match(deletion, /Disconnecting Instagram.*does not by itself delete historical inbox records/i);
+});
+
 test('workspace middleware is mounted before protected API and Meta OAuth routes', async () => {
   const server = await readFile(new URL('../server.js', import.meta.url), 'utf8');
   const ownerLogin = server.indexOf("app.post('/api/owner/login'");
