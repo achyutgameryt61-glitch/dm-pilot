@@ -88,39 +88,112 @@ async function loadAnalytics(){ $('analytics-note').textContent='Loading account
 $('refresh-analytics').addEventListener('click',loadAnalytics);
 document.querySelectorAll('.nav').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.nav').forEach(item=>item.classList.remove('active'));button.classList.add('active');const tab=button.dataset.tab;$('home-view').classList.toggle('hidden',tab!=='Home');$('inbox-view').classList.toggle('open',tab==='Inbox');$('settings-view').classList.toggle('open',tab==='Settings');$('analytics-view').classList.toggle('open',tab==='Analytics');$('automation-view').classList.toggle('open',tab==='Automation');if(tab==='Inbox')loadInbox();else if(tab==='Settings')loadInstructions();else if(tab==='Analytics')loadAnalytics();else if(tab==='Automation')loadAutomationReadiness();}));
 async function loadAutomationReadiness(){const list=$('automation-checks');list.innerHTML='<div class="message-empty">Checking account safety requirements…</div>';try{const response=await fetch('/api/automation/status',{headers:{Accept:'application/json'}});if(response.status===401){$('automation-page-state').textContent='Not connected';$('automation-summary').textContent='Connect and select an Instagram account to check its readiness.';list.innerHTML='<div class="message-empty">No account is selected.</div>';return;}const data=await response.json();if(!response.ok)throw new Error(data.error||'Readiness check unavailable');const r=data.readiness;$('automation-page-state').textContent=r.automationEnabled?'Enabled':r.canEnable?'Ready':'Locked';$('automation-summary').textContent=r.summary;$('automation-state').textContent=r.automationEnabled?'Enabled':'Paused';$('preview-toggle').textContent=r.automationEnabled?'Pause Automation':'Enable Automation';list.innerHTML='';for(const check of r.checks){const row=document.createElement('div');row.className='readiness-row';const mark=document.createElement('div');mark.className='readiness-mark'+(check.ready?' ready':'');mark.textContent=check.ready?'✓':'•';const copy=document.createElement('div');copy.className='readiness-copy';const title=document.createElement('strong');title.textContent=check.label;const detail=document.createElement('span');detail.textContent=check.detail;copy.append(title,detail);row.append(mark,copy);list.append(row);}}catch(error){$('automation-page-state').textContent='Unavailable';$('automation-summary').textContent=error.message;list.innerHTML='';}}
+let authMode='login';
+function setAuthMode(mode){
+ authMode=mode;
+ const owner=mode==='owner',register=mode==='register';
+ $('customer-fields').classList.toggle('hidden',owner);
+ $('legacy-owner-field').classList.toggle('hidden',!owner);
+ $('workspace-name-label').classList.toggle('hidden',!register);
+ $('customer-workspace').classList.toggle('hidden',!register);
+ $('customer-email').required=!owner;
+ $('customer-password').required=!owner;
+ $('owner-password').required=owner;
+ $('owner-login-title').textContent=owner?'Owner login':register?'Create your DM Pilot account':'Welcome to DM Pilot';
+ $('owner-login-description').textContent=owner?'Use the existing private installation owner password.':register?'Create your own private workspace. Your Instagram accounts and messages will be isolated from other customers.':'Sign in to your private workspace. Your Instagram accounts and messages stay separate from other customers.';
+ $('customer-login-submit').textContent=owner?'Unlock dashboard':register?'Create account':'Sign in';
+ $('customer-mode-switch').textContent=register?'Already have an account? Sign in':'Create a customer account';
+ $('customer-mode-switch').classList.toggle('hidden',owner);
+ $('forgot-password').classList.toggle('hidden',owner||register);
+ $('legacy-owner-switch').textContent=owner?'Back to customer login':'Existing installation owner? Use owner login';
+ $('owner-login-error').textContent='';
+}
+$('customer-mode-switch').addEventListener('click',()=>setAuthMode(authMode==='register'?'login':'register'));
+$('legacy-owner-switch').addEventListener('click',()=>setAuthMode(authMode==='owner'?'login':'owner'));
+$('customer-login-form').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const button=$('customer-login-submit'),error=$('owner-login-error');
+ button.disabled=true;error.textContent='';
+ const email=$('customer-email').value.trim(),password=$('customer-password').value;
+ try{
+  if(authMode==='owner'){
+   const response=await fetch('/api/owner/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},credentials:'same-origin',body:JSON.stringify({password:$('owner-password').value})});
+   const data=await response.json();if(!response.ok)throw new Error(data.error||'Owner login failed.');
+   $('owner-password').value='';window.location.reload();return;
+  }
+  if(authMode==='register'){
+   const response=await fetch('/api/customer/register',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email,password,workspaceName:$('customer-workspace').value})});
+   const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not create account.');
+   error.textContent=data.message||'Check your email for a verification link.';
+   $('customer-password').value='';return;
+  }
+  const response=await fetch('/api/customer/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email,password})});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Sign in failed.');
+  $('customer-password').value='';window.location.reload();
+ }catch(err){error.textContent=err.message==='Failed to fetch'?'Could not reach DM Pilot. Check your connection.':err.message;}
+ finally{button.disabled=false;button.textContent=authMode==='owner'?'Unlock dashboard':authMode==='register'?'Create account':'Sign in';}
+});
+$('forgot-password').addEventListener('click',async()=>{
+ const email=$('customer-email').value.trim();
+ if(!email){$('owner-login-error').textContent='Enter your email address first.';return;}
+ try{
+  const response=await fetch('/api/customer/password-reset/request',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email})});
+  const data=await response.json();$('owner-login-error').textContent=data.message||'If the account exists, a reset link will be sent.';
+ }catch{$('owner-login-error').textContent='Could not request a reset link. Please try again.';}
+});
+async function processAccountLink(){
+ const params=new URLSearchParams(location.search);
+ const verifyToken=params.get('verify');
+ const resetToken=params.get('reset');
+ if(verifyToken){
+  setAuthMode('login');
+  try{
+   const response=await fetch('/api/customer/verify-email',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token:verifyToken})});
+   const data=await response.json();$('owner-login-error').textContent=data.message||data.error||'Email verification complete.';
+  }catch{$('owner-login-error').textContent='Could not verify email. Please try the link again.';}
+  history.replaceState(null,'',location.pathname);
+ }
+ if(resetToken){
+  setAuthMode('login');
+  const password=window.prompt('Enter a new password (at least 12 characters):');
+  if(password){
+   try{
+    const response=await fetch('/api/customer/password-reset/complete',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token:resetToken,password})});
+    const data=await response.json();$('owner-login-error').textContent=data.message||data.error||'Password reset complete.';
+   }catch{$('owner-login-error').textContent='Could not reset your password. Please try again.';}
+  }
+  history.replaceState(null,'',location.pathname);
+ }
+}
 async function initializeOwnerAccess(){
  const login=$('owner-login'),shell=document.querySelector('.shell'),nav=document.querySelector('.bottom'),logout=$('owner-logout');
  if(location.protocol==='file:'){login.classList.add('hidden');shell.classList.remove('hidden');nav.classList.remove('hidden');return;}
  try{
-  const response=await fetch('/api/owner/status',{headers:{Accept:'application/json'},credentials:'same-origin'});
-  if(!response.ok)throw new Error('Could not verify owner access. Refresh and try again.');
-  const state=await response.json();
-  if(state.required&&!state.authenticated){
-   shell.classList.add('hidden');nav.classList.add('hidden');login.classList.remove('hidden');return;
+  const customerResponse=await fetch('/api/customer/status',{headers:{Accept:'application/json'},credentials:'same-origin'});
+  const customerState=customerResponse.ok?await customerResponse.json():{authenticated:false};
+  if(customerState.authenticated){
+   login.classList.add('hidden');shell.classList.remove('hidden');nav.classList.remove('hidden');logout.classList.remove('hidden');
+   refreshStatus();return;
   }
-  login.classList.add('hidden');shell.classList.remove('hidden');nav.classList.remove('hidden');
-  if(state.required)logout.classList.remove('hidden');
-  refreshStatus();
+  const ownerResponse=await fetch('/api/owner/status',{headers:{Accept:'application/json'},credentials:'same-origin'});
+  const ownerState=ownerResponse.ok?await ownerResponse.json():{required:true,authenticated:false};
+  if(ownerState.required&&ownerState.authenticated){
+   login.classList.add('hidden');shell.classList.remove('hidden');nav.classList.remove('hidden');logout.classList.remove('hidden');
+   refreshStatus();return;
+  }
+  shell.classList.add('hidden');nav.classList.add('hidden');login.classList.remove('hidden');setAuthMode('login');
  }catch(error){
   shell.classList.add('hidden');nav.classList.add('hidden');login.classList.remove('hidden');
   $('owner-login-title').textContent='Access check unavailable';
-  $('owner-login-error').textContent=error.message;
-  $('owner-login-submit').disabled=true;
+  $('owner-login-error').textContent='Could not verify your login. Refresh and try again.';
+  $('customer-login-submit').disabled=true;
  }
 }
-$('owner-login-form').addEventListener('submit',async event=>{
- event.preventDefault();const button=$('owner-login-submit'),error=$('owner-login-error');
- button.disabled=true;button.textContent='Checking…';error.textContent='';
- try{
-  const response=await fetch('/api/owner/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},credentials:'same-origin',body:JSON.stringify({password:$('owner-password').value})});
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.error||'Owner login failed.');
-  $('owner-password').value='';initializeOwnerAccess();
- }catch(err){error.textContent=err.message;}
- finally{button.disabled=false;button.textContent='Unlock dashboard';}
-});
 $('owner-logout').addEventListener('click',async()=>{
- try{const response=await fetch('/api/owner/logout',{method:'POST',headers:{Accept:'application/json'},credentials:'same-origin'});if(!response.ok)throw new Error();window.location.reload();}
- catch{$('owner-login-error').textContent='Could not log out. Please retry.';}
+ try{
+  const response=await fetch('/api/customer/logout',{method:'POST',headers:{Accept:'application/json'},credentials:'same-origin'});
+  if(!response.ok)throw new Error();
+  window.location.reload();
+ }catch{$('owner-login-error').textContent='Could not log out. Please retry.';}
 });
-initializeOwnerAccess();
+processAccountLink().finally(initializeOwnerAccess);
