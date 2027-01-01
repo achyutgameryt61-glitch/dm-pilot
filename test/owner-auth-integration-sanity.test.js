@@ -11,8 +11,8 @@ test('server and owner hash generator have valid JavaScript syntax', async () =>
 
 test('external dashboard script has valid JavaScript syntax', async () => {
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.match(html, /<script src="\\/app\\.js" defer><\\/script>/i);
-  assert.doesNotMatch(html, /<script\\b(?![^>]*\\bsrc=)[^>]*>[\\s\\S]*?<\\/script>/i);
+  assert.ok(html.includes('<script src="/app.js" defer></script>'));
+  assert.equal((html.match(/<script/g) || []).length, 1, 'dashboard should load only its external script');
   const script = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.doesNotThrow(() => new vm.Script(script, { filename: 'app.js' }));
 });
