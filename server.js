@@ -308,7 +308,6 @@ app.post('/api/accounts/select', requireSameOrigin, async (req, res) => {
     // The native owner app has its own owner-authenticated session and does
     // not inherit the browser's OAuth session. Verify the account is still an
     // active installation asset in the single-owner database before selecting.
-    const account = (req.session.igAccounts || []).find((item) => item.id === accountId);
     const stored = await getInstagramAccount(accountId);
     if (!stored) return res.status(404).json({ ok: false, error: 'This Instagram account is no longer connected or available to this installation.' });
     req.session.igAccountId = accountId;
