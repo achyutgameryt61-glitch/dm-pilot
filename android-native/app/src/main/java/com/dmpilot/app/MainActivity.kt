@@ -10,7 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -85,7 +85,7 @@ private fun PilotApp(api: DmPilotApi) {
             NavigationBar(containerColor = Panel) {
                 listOf("Home", "Inbox", "Analytics", "Settings").forEach { item ->
                     NavigationBarItem(selected = page == item, onClick = { page = item }, icon = {
-                        Icon(when(item) { "Inbox" -> Icons.Default.Chat; "Analytics" -> Icons.Default.Analytics; "Settings" -> Icons.Default.Settings; else -> Icons.Default.Home }, contentDescription = item)
+                        Icon(when(item) { "Inbox" -> Icons.AutoMirrored.Filled.Chat; "Analytics" -> Icons.Default.Analytics; "Settings" -> Icons.Default.Settings; else -> Icons.Default.Home }, contentDescription = item)
                     }, label = { Text(item) })
                 }
             }
