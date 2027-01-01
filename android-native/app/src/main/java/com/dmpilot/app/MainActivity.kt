@@ -143,11 +143,12 @@ private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?,
     PanelCard {
         Text("Connection", color = Color.White, fontWeight = FontWeight.SemiBold)
         Text(if(status?.connected == true) "Instagram account connected" else "No account selected in this app session.", color = Muted)
-        if(status?.connected != true && accounts.isNotEmpty()) {
-            Text("Available Instagram accounts", color = Color.White, fontWeight = FontWeight.Medium)
+        if(accounts.isNotEmpty() && (status?.connected != true || accounts.size > 1)) {
+            Text(if(status?.connected == true) "Switch Instagram account" else "Available Instagram accounts", color = Color.White, fontWeight = FontWeight.Medium)
             accounts.forEach { account ->
-                OutlinedButton(onClick = { onSelect(account.id) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(account.username?.let { "@$it" } ?: "Select connected account")
+                OutlinedButton(onClick = { onSelect(account.id) }, enabled = account.id != status?.accountId, modifier = Modifier.fillMaxWidth()) {
+                    val label = account.username?.let { "@$it" } ?: "Connected account"
+                    Text(if(account.id == status?.accountId) "$label · Selected" else label)
                 }
             }
         }
