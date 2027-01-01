@@ -99,9 +99,9 @@ test('inbox batch claims serialize by account and sender before locking message 
   assert.notEqual(end, -1);
   const implementation = source.slice(start, end);
   const advisoryLock = implementation.indexOf('pg_advisory_xact_lock');
-  const rowLock = implementation.indexOf('FOR UPDATE SKIP LOCKED');
+  const rowLock = implementation.indexOf('FOR UPDATE OF candidate');
   assert.notEqual(advisoryLock, -1, 'claims must acquire a sender-scoped transaction lock');
-  assert.notEqual(rowLock, -1, 'message rows must still use skip-locked claiming');
+  assert.notEqual(rowLock, -1, 'message row must be locked before it is claimed');
   assert.ok(advisoryLock < rowLock, 'sender lock must be acquired before any message row lock');
   assert.match(implementation, /hashtextextended\(\$1::text \|\| ':' \|\| \$2::text, 0\)/);
   assert.match(implementation, /active\.status IN \('processing', 'sending'\)/);
