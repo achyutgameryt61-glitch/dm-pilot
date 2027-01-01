@@ -106,13 +106,23 @@ test('customer registration requires email verification and password reset revok
     assert.equal(sessionIdentity.tenantId, registration.tenantId);
     assert.equal(sessionIdentity.sessionVersion, 0);
 
-    const reset = await requestCustomerPasswordReset(email);
-    assert.ok(reset?.token);
-    assert.equal(await resetCustomerPassword(reset.token, secondPassword), true);
-    assert.equal(await resetCustomerPassword(reset.token, secondPassword), false);
+    // Concurrent reset requests must leave exactly one usable link.
+    const thirdPassword = 'third-customer-password-789';
+    const [resetA, resetB] = await Promise.all([
+      requestCustomerPasswordReset(email),
+      requestCustomerPasswordReset(email)
+    ]);
+    assert.ok(resetA?.token);
+    assert.ok(resetB?.token);
+    const [resetAApplied, resetBApplied] = await Promise.all([
+      resetCustomerPassword(resetA.token, secondPassword),
+      resetCustomerPassword(resetB.token, thirdPassword)
+    ]);
+    assert.notEqual(resetAApplied, resetBApplied);
     assert.equal(await authenticateCustomer({ email, password: firstPassword }), null);
 
-    const renewed = await authenticateCustomer({ email, password: secondPassword });
+    const finalPassword = resetAApplied ? secondPassword : thirdPassword;
+    const renewed = await authenticateCustomer({ email, password: finalPassword });
     assert.ok(renewed);
     assert.equal(renewed.sessionVersion, 1);
     assert.equal((await getCustomerSessionIdentity(identity.userId)).sessionVersion, 1);
