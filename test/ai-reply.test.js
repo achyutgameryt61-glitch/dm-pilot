@@ -4,10 +4,10 @@ import { buildAiEndpoint, buildReplyMessages, generateInstagramReply } from '../
 
 test('builds bounded prompt with owner instructions and untrusted DM', () => {
   const messages = buildReplyMessages({ incomingText: 'Hello', replyInstructions: 'Use friendly Hinglish.' });
-  assert.equal(messages.length, 3);
+  assert.equal(messages.length, 2);
   assert.match(messages[0].content, /untrusted content/);
-  assert.match(messages[1].content, /friendly Hinglish/);
-  assert.equal(messages[2].content, 'Hello');
+  assert.match(messages[0].content, /friendly Hinglish/);
+  assert.equal(messages[1].content, 'Hello');
 });
 
 test('requires incoming text and AI key', async () => {
