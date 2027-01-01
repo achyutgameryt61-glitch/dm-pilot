@@ -67,7 +67,7 @@ class DmPilotApi {
         val j=request("/api/analytics").optJSONObject("analytics") ?: JSONObject()
         AnalyticsSummary(j.optInt("totalMessages"), j.optInt("totalReplies"))
     }
-    suspend fun instructions() = withContext(Dispatchers.IO) { request("/api/instructions").optString("instructions") }
+    suspend fun instructions() = withContext(Dispatchers.IO) { request("/api/instructions").optString("instructions", "") }
     suspend fun saveInstructions(value:String) = withContext(Dispatchers.IO) { request("/api/instructions", "POST", JSONObject().put("instructions", value)) }
     suspend fun automation() = withContext(Dispatchers.IO) {
         val r=request("/api/automation/status").optJSONObject("readiness") ?: JSONObject()
