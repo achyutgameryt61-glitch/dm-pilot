@@ -64,7 +64,10 @@ class DmPilotApi {
         return if(text.isBlank()) JSONObject() else JSONObject(text)
     }
 
-     suspend fun loginOwner(password:String) = withContext(Dispatchers.IO) { request("/api/owner/login", "POST", JSONObject().put("password", password)) }
+    suspend fun ownerLoginAvailable() = withContext(Dispatchers.IO) {
+        request("/api/owner/status").optBoolean("required")
+    }
+    suspend fun loginOwner(password:String) = withContext(Dispatchers.IO) { request("/api/owner/login", "POST", JSONObject().put("password", password)) }
     suspend fun loginCustomer(email:String, password:String) = withContext(Dispatchers.IO) {
         request("/api/customer/login", "POST", JSONObject().put("email", email).put("password", password))
     }
