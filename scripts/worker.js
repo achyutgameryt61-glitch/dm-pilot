@@ -63,7 +63,7 @@ async function refreshDueInstagramTokens() {
       await releaseInstagramTokenRefresh({
         accountId: account.id,
         tenantId: account.tenantId,
-        leaseExpiresAt: account.leaseExpiresAt
+        leaseId: account.leaseId
       }).catch(() => {});
       console.error('Instagram access token refresh failed; the account will be retried or may require reconnecting:', JSON.stringify({
         accountId: account.instagramUserId,
