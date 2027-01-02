@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import {
   getPool,
   saveInstagramAccount,
@@ -29,11 +30,11 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
     account = await saveInstagramAccount({
       instagramUserId,
       username: 'integration_test',
-      accessToken: 'unified-login-token-secret'
+      accessToken: 'instagram-login-token-secret'
     });
 
     const restored = await getInstagramAccount(instagramUserId);
-    assert.equal(restored.accessToken, 'unified-login-token-secret');
+    assert.equal(restored.accessToken, 'instagram-login-token-secret');
 
     await saveAccountSettings(account.id, {
       replyInstructions: 'Reply politely.',
@@ -68,7 +69,7 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
     assert.match(claimed.batchMessageText, /Hello from the PostgreSQL integration test/);
     assert.match(claimed.batchMessageText, /second quick message/);
     assert.equal(claimed.batchMessageIds.length, 1);
-    assert.equal(claimed.account.accessToken, 'unified-login-token-secret');
+    assert.equal(claimed.account.accessToken, 'instagram-login-token-secret');
     assert.equal(claimed.account.automationEnabled, true);
 
     // A temporary AI failure must retain the grouped text and member IDs for retry.
@@ -446,6 +447,85 @@ test('long-lived Instagram token refresh uses an exclusive lease and stores the 
     if (account) {
       await getPool().query('DELETE FROM instagram_accounts WHERE instagram_user_id = $1', [instagramUserId]);
     }
+    await closePool();
+  }
+});
+
+
+test('Instagram Login cutover disables legacy credentials and automation while preserving inbox history', {
+  skip: !enabled && 'Set DM_PILOT_TEST_DATABASE_URL to run Instagram Login cutover integration tests.'
+}, async () => {
+  const pool = getPool();
+  const client = await pool.connect();
+  const suffix = randomUUID();
+  let tenantId;
+  try {
+    await client.query('BEGIN');
+    tenantId = (await client.query(
+      'INSERT INTO tenants (name) VALUES ($1) RETURNING id',
+      ['Instagram Login cutover workspace ' + suffix]
+    )).rows[0].id;
+    const accountId = (await client.query(
+      `INSERT INTO instagram_accounts
+         (tenant_id, instagram_user_id, username, encrypted_access_token, token_expires_at,
+          page_id, page_name, encrypted_page_access_token, auth_provider, is_active)
+       VALUES ($1, $2, 'legacy_cutover_test', '{"ciphertext":"legacy-token"}'::jsonb,
+               NOW() + INTERVAL '30 days', 'old-page-id', 'old page',
+               '{"ciphertext":"legacy-page-token"}'::jsonb, 'legacy_unified_login', TRUE)
+       RETURNING id`,
+      [tenantId, 'legacy-cutover-' + suffix]
+    )).rows[0].id;
+    await client.query(
+      `INSERT INTO account_settings
+         (account_id, tenant_id, reply_instructions, automation_enabled)
+       VALUES ($1, $2, 'Preserve this reply style.', TRUE)`,
+      [accountId, tenantId]
+    );
+    const eventKey = 'legacy-cutover-history:' + suffix;
+    await client.query(
+      `INSERT INTO webhook_inbox
+         (event_key, account_id, tenant_id, sender_instagram_id, message_text, meta_timestamp)
+       VALUES ($1, $2, $3, 'historical-sender', 'Keep this historical DM.', $4)`,
+      [eventKey, accountId, tenantId, Date.now()]
+    );
+
+    const migration = await readFile(
+      new URL('../db/migrations/020_instagram_login_credential_cutover.sql', import.meta.url),
+      'utf8'
+    );
+    await client.query(migration);
+
+    const account = (await client.query(
+      `SELECT auth_provider, is_active, encrypted_access_token, token_expires_at,
+              token_refresh_lease_id, page_id, page_name, encrypted_page_access_token
+         FROM instagram_accounts WHERE id = $1`,
+      [accountId]
+    )).rows[0];
+    assert.equal(account.auth_provider, 'legacy_unified_login');
+    assert.equal(account.is_active, false);
+    assert.deepEqual(account.encrypted_access_token, {});
+    assert.ok(new Date(account.token_expires_at).getTime() <= Date.now());
+    assert.equal(account.token_refresh_lease_id, null);
+    assert.equal(account.page_id, null);
+    assert.equal(account.page_name, null);
+    assert.equal(account.encrypted_page_access_token, null);
+
+    const settings = (await client.query(
+      'SELECT reply_instructions, automation_enabled FROM account_settings WHERE account_id = $1',
+      [accountId]
+    )).rows[0];
+    assert.equal(settings.reply_instructions, 'Preserve this reply style.');
+    assert.equal(settings.automation_enabled, false);
+
+    const history = await client.query(
+      'SELECT message_text FROM webhook_inbox WHERE account_id = $1 AND event_key = $2',
+      [accountId, eventKey]
+    );
+    assert.equal(history.rowCount, 1);
+    assert.equal(history.rows[0].message_text, 'Keep this historical DM.');
+  } finally {
+    try { await client.query('ROLLBACK'); } catch {}
+    client.release();
     await closePool();
   }
 });

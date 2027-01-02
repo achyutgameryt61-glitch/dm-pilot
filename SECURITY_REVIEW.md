@@ -16,12 +16,13 @@
 - Browser responses include anti-framing, MIME-sniffing, referrer, permissions, HSTS-in-production, and Content Security Policy headers.
 - Dashboard scripts and styles are external files so the policy can disallow inline scripts and styles.
 - Every `/api` and `/auth` request passes through a shared PostgreSQL-backed per-IP budget (240 requests per minute by default), including customer endpoints and Meta OAuth. Customer registration, login, email verification, resend, password-reset, and owner-login flows retain their narrower database-backed HMAC-keyed limits. AI test/reply operations also use a separate six-per-minute PostgreSQL-backed budget keyed by IP, workspace, and Instagram account; the limiter fails closed if its shared store is unavailable.
+- Migration 020 invalidates legacy Unified Login credentials, clears their stored encrypted/Page credentials, deactivates those rows, and disables automation. Existing customers must reconnect through Instagram Login before sending; inbox history and account/workspace identity are preserved.
 - Customer registration/claim/resend/reset commands are durably stored before generic acknowledgement in `customer_email_requests`; email and password inputs are AES-256-GCM encrypted, keyed email fingerprints avoid plaintext lookup keys, workers recover expired leases, and terminal command payloads are scrubbed. The worker then creates verification/reset outbox rows in the same transaction as auth tokens and drains `customer_email_outbox` with stale-link cancellation, bounded retry/backoff, terminal payload scrubbing, a unique request-ID fence against duplicate resend/reset links after worker crashes, and stable environment-scoped Resend idempotency keys.
 - CI includes production dependency auditing, CodeQL JavaScript analysis, and full-history Gitleaks scanning.
 
 ## Automated checks observed
 
-- On verified application revision `42f693a7ecb091be77e4abf9ab0382e6ce7d8e67`, both backend workflows passed **149 tests each: 149 passed, zero failed, zero skipped**. All 19 migrations applied successfully to clean CI PostgreSQL databases, including the UUID-fenced Instagram token-refresh lease migrations.
+- On verified application revision `42f693a7ecb091be77e4abf9ab0382e6ce7d8e67`, both backend workflows passed **149 tests each: 149 passed, zero failed, zero skipped**. All 20 migrations applied successfully to clean CI PostgreSQL databases, including the UUID-fenced Instagram token-refresh lease migrations.
 - The production dependency audit reported **zero vulnerabilities**; both backend workflows use the committed npm lockfile through `npm ci`.
 - Android unit tests, lint, Debug build, and Release compilation all passed. The Release output is an unsigned compile check because no app-owner signing keystore is configured; the Debug APK artifact is test-only.
 - Gitleaks v3 full-history push and pull-request scans completed successfully and reported **no leaks**.
