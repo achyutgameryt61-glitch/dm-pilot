@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readBoundedInteger, isRecoverySweepDue, getRetryDelaySeconds, isRetryableAiError } from '../lib/worker-config.js';
+import { readBoundedInteger, isRecoverySweepDue, getRetryDelaySeconds, isRetryableAiError, getMissingWorkerEnvironment } from '../lib/worker-config.js';
 
 test('uses defaults when worker settings are absent', () => {
   assert.equal(readBoundedInteger(undefined, { fallback: 3000, min: 1000, max: 60000, name: 'WORKER_POLL_MS' }), 3000);
@@ -61,4 +61,27 @@ test('retries transient AI failures but stops retrying permanent provider reject
   }
   assert.equal(isRetryableAiError(new Error('network timeout')), true);
   assert.equal(isRetryableAiError({ providerStatus: null }), true);
+});
+
+
+test('worker startup reports missing credentials without exposing their values', () => {
+  assert.deepEqual(getMissingWorkerEnvironment({}), ['DATABASE_URL', 'TOKEN_ENCRYPTION_KEY', 'AI_API_KEY']);
+  assert.deepEqual(getMissingWorkerEnvironment({
+    DATABASE_URL: 'postgres://example',
+    TOKEN_ENCRYPTION_KEY: 'not-a-valid-key',
+    AI_API_KEY: 'example-key'
+  }), ['TOKEN_ENCRYPTION_KEY']);
+  assert.deepEqual(getMissingWorkerEnvironment({
+    DATABASE_URL: 'postgres://example',
+    TOKEN_ENCRYPTION_KEY: 'a'.repeat(64),
+    AI_API_KEY: 'example-key'
+  }), []);
+});
+
+test('start supervisor skips the worker instead of restarting it when worker config is absent', async () => {
+  const source = await readFile(new URL('../scripts/start-all.js', import.meta.url), 'utf8');
+  assert.match(source, /import 'dotenv\\/config'/);
+  assert.match(source, /getMissingWorkerEnvironment\(process\.env\)/);
+  assert.match(source, /if \(workerMissing\.length\)/);
+  assert.match(source, /startChild\('worker', \['scripts\\/worker\.js'\]\)/);
 });
