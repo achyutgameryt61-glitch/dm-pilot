@@ -69,12 +69,11 @@ const sessionStore = process.env.DATABASE_URL
     })
   : undefined;
 
-// CSRF guard review: every browser mutation route applies requireSameOrigin,
-// the OAuth callback validates a session-bound one-time state before handling
-// provider responses, and Meta webhooks require a verification token or HMAC.
-// The session cookie is HttpOnly, SameSite=Lax, and Secure in production.
-
-// codeql[js/missing-token-validation]
+// Express session establishes the server-side identity cookie. Browser
+// mutation routes below validate the exact APP_ORIGIN before changing state;
+// the OAuth callback is GET-only and validates a session-bound one-time state;
+// Meta webhook POSTs use the provider HMAC signature instead. Keep the session
+// cookie HttpOnly, SameSite=Lax, and Secure in production.
 app.use(session({
   ...(sessionStore ? { store: sessionStore } : {}),
   name: 'dm_pilot.sid',
