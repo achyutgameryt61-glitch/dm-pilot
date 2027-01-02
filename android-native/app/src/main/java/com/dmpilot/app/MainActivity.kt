@@ -391,7 +391,7 @@ private fun HomeScreen(
             }
         }
         if (accounts.isEmpty() && !loading) {
-            Text("Connect Instagram from the secure web dashboard, then return here and refresh.", color = Muted, fontSize = 12.sp)
+            Text("The browser uses a separate session. Sign in there with this same DM Pilot email and password, connect your Instagram account, then return here and tap Refresh.", color = Muted, fontSize = 12.sp)
             OutlinedButton(onClick = onOpenWeb, modifier = Modifier.fillMaxWidth()) {
                 Text("Open secure web dashboard")
             }
