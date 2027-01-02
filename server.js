@@ -70,9 +70,10 @@ const sessionStore = process.env.DATABASE_URL
   : undefined;
 
 // CSRF guard review: every browser mutation route applies requireSameOrigin,
-// and the cross-site OAuth callback requires a session-bound one-time state
-// before handling any provider response. The cookie is HttpOnly, SameSite=Lax,
-// and Secure in production. CodeQL does not model these custom guards.
+// the OAuth callback validates a session-bound one-time state before handling
+// provider responses, and Meta webhooks require a verification token or HMAC.
+// The session cookie is HttpOnly, SameSite=Lax, and Secure in production.
+
 // codeql[js/missing-token-validation]
 app.use(session({
   ...(sessionStore ? { store: sessionStore } : {}),
