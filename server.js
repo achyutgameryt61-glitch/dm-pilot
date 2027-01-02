@@ -19,9 +19,9 @@ import { generateInstagramReply } from './lib/ai-reply.js';
 import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from './lib/instagram-send.js';
 import { subscribeInstagramAccountToMessages } from './lib/meta-webhooks.js';
 import { getPool, enqueueIncomingInstagramMessage, failWebhookMessageSend, completeWebhookMessage, getWorkerHeartbeat } from './lib/account-store.js';
-import { registerCustomer, verifyCustomerEmail, authenticateCustomer, getCustomerSessionIdentity, requestCustomerPasswordReset, resetCustomerPassword, deletePendingCustomerRegistration, requestCustomerEmailVerification, consumeCustomerAuthRateLimit } from './lib/customer-accounts.js';
+import { registerCustomer, verifyCustomerEmail, authenticateCustomer, getCustomerSessionIdentity, requestCustomerPasswordReset, resetCustomerPassword, requestCustomerEmailVerification, consumeCustomerAuthRateLimit } from './lib/customer-accounts.js';
 import { normalizeCustomerEmail, validateCustomerPassword } from './lib/customer-auth.js';
-import { isCustomerEmailDeliveryConfigured, sendCustomerVerificationEmail, sendCustomerPasswordResetEmail } from './lib/customer-email.js';
+import { isCustomerEmailDeliveryConfigured } from './lib/customer-email.js';
 import { listTenantInstagramAccounts, getTenantInstagramAccount, saveTenantInstagramAccount, deactivateTenantInstagramAccount, getTenantAccountSettings, saveTenantAccountSettings, getTenantAccountAnalytics, getTenantInboxMessages, reserveTenantTestReply, canSendTenantTestReply, getTenantAccountAutomationProof } from './lib/tenant-account-store.js';
 
 const app = express();
@@ -278,15 +278,6 @@ app.post('/api/customer/register', requireSameOrigin, async (req, res) => {
     email: normalizedEmail,
     password: req.body.password,
     workspaceName: req.body?.workspaceName
-  }).then((created) => {
-    if (!created.created) return null;
-    return sendCustomerVerificationEmail({
-      email: normalizedEmail,
-      token: created.verificationToken
-    }).catch(async (mailError) => {
-      await deletePendingCustomerRegistration(created.userId, created.verificationToken).catch(() => {});
-      console.error('Customer verification email could not be delivered:', mailError.message);
-    });
   }).catch((error) => {
     console.error('Customer registration could not be completed:', error.message);
   });
@@ -398,10 +389,7 @@ app.post('/api/customer/verification/resend', requireSameOrigin, async (req, res
   // Defer both account lookup and delivery so known/unknown addresses do
   // not produce distinguishable database or email-provider response timing.
   void requestCustomerEmailVerification(req.body?.email)
-    .then((verification) => verification
-      ? sendCustomerVerificationEmail(verification)
-      : null)
-    .catch((error) => console.error('Customer verification resend could not be completed:', error.message));
+    .catch((error) => console.error('Customer verification resend could not be queued:', error.message));
   return res.status(202).json(genericResponse);
 });
 app.post('/api/customer/login', requireSameOrigin, async (req, res) => {
@@ -464,8 +452,7 @@ app.post('/api/customer/password-reset/request', requireSameOrigin, async (req, 
   // Defer account lookup and email delivery until after the generic response,
   // keeping account existence out of response-body and response-time channels.
   void requestCustomerPasswordReset(req.body?.email)
-    .then((reset) => reset ? sendCustomerPasswordResetEmail(reset) : null)
-    .catch((error) => console.error('Password reset request could not be completed:', error.message));
+    .catch((error) => console.error('Password reset email could not be queued:', error.message));
   return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
 });
 app.post('/api/customer/password-reset/complete', requireSameOrigin, async (req, res) => {
