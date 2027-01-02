@@ -115,10 +115,15 @@ if (process.env.DATABASE_URL) {
 }
 
 async function limitHttpRequests(req, res, next) {
+  // Mount-level protection sets this flag before the route handler. It lets
+  // high-risk routes also declare the middleware explicitly for static
+  // analysis without consuming two points for one HTTP request.
+  if (req.dmPilotHttpRateLimited === true) return next();
   try {
     const setupError = await httpRateLimiterReady;
     if (setupError) throw setupError;
     await httpRateLimiter.consume(req.ip || 'unknown');
+    req.dmPilotHttpRateLimited = true;
     return next();
   } catch (result) {
     if (result instanceof Error) {
@@ -265,7 +270,7 @@ app.post('/api/customer/register', requireSameOrigin, async (req, res) => {
 
   return res.status(202).json({ ok: true, message: 'If this email can be registered, a verification link will be sent.' });
 });
-app.post('/api/customer/claim-legacy', requireSameOrigin, async (req, res) => {
+app.post('/api/customer/claim-legacy', requireSameOrigin, limitHttpRequests, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!isCustomerEmailDeliveryConfigured()) return res.status(503).json({ ok: false, error: 'Personal login setup is temporarily unavailable.' });
   if (!ownerPasswordHash || req.session.ownerAuthenticated !== true) {
