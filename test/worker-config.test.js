@@ -85,4 +85,4 @@ test('start supervisor skips the worker instead of restarting it when worker con
   assert.ok(source.includes('getMissingWorkerEnvironment(process.env)'));
   assert.ok(source.includes('if (workerMissing.length)'));
   assert.ok(source.includes("startChild('worker', ['scripts/worker.js'])"));
-});;
+});
