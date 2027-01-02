@@ -62,7 +62,7 @@ test('customer email outbox encrypts payloads, retries transient failures and re
     assert.equal(initial.rows[0].attempts, 0);
 
     const storedPayload = JSON.stringify(initial.rows[0].encrypted_payload);
-    assert.doesNotMatch(storedPayload, new RegExp(email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.ok(!storedPayload.includes(email), 'recipient email must be encrypted at rest');
     assert.ok(!storedPayload.includes(registration.verificationToken), 'one-time token must be encrypted at rest');
     assert.match(storedPayload, /ciphertext/);
 
