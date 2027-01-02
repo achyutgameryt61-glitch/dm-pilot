@@ -83,7 +83,6 @@ test('every browser mutation route has explicit CSRF protection and OAuth callba
   const mutationRoutes = [...source.matchAll(
     /app\.(?:post|put|patch|delete)\(['"]([^'"]+)['"],([^\n]*)/g
   )];
-  )];
   assert.ok(mutationRoutes.length >= 15, 'expected all application mutation routes to be covered');
 
   for (const [, route, middleware] of mutationRoutes) {
