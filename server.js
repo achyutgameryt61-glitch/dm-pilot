@@ -266,9 +266,9 @@ app.post('/api/customer/register', requireSameOrigin, async (req, res) => {
   catch (error) { console.error('Customer registration rate limiter unavailable:', error.message); return res.status(503).json({ ok: false, error: 'Registration is temporarily unavailable.' }); }
   if (!attempt.allowed) { res.set('Retry-After', String(attempt.retryAfterSeconds)); return res.status(429).json({ ok: false, error: 'Too many attempts. Please wait before trying again.' }); }
 
-  // Validate input synchronously, but defer the email-existence lookup and
-  // database writes until after the same generic response for every valid
-  // registration address.
+  // Validate input synchronously. Store an encrypted request command before
+  // returning the same generic acknowledgement for every valid email; this
+  // path never checks whether a customer account already exists.
   const normalizedEmail = normalizeCustomerEmail(req.body?.email);
   if (!normalizedEmail) return res.status(400).json({ ok: false, error: 'Enter a valid email address.' });
   if (!validateCustomerPassword(req.body?.password)) {
