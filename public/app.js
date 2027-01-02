@@ -131,7 +131,7 @@ window.addEventListener('storage',event=>{
  if(event.key===authChangeKey)window.location.reload();
 });
 let authMode='login';
-let ownerLoginEnabled=true;
+let ownerLoginEnabled=false;
 let pendingPasswordResetToken=null;
 function setAuthMode(mode){
  clearLoginPasswords();
@@ -254,7 +254,7 @@ async function initializeOwnerAccess(){
    refreshStatus();return;
   }
   const ownerResponse=await apiFetch('/api/owner/status',{headers:{Accept:'application/json'},credentials:'same-origin'});
-  const ownerState=ownerResponse.ok?await ownerResponse.json():{required:true,authenticated:false};
+  const ownerState=ownerResponse.ok?await ownerResponse.json():{required:false,authenticated:false};
   ownerLoginEnabled=ownerState.required===true;
   if(ownerState.required&&ownerState.authenticated){
    $('claim-legacy-workspace').classList.remove('hidden');
