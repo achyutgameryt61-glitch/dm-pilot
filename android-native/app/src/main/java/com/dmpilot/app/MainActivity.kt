@@ -1,6 +1,8 @@
 package com.dmpilot.app
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -17,6 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +46,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun PilotApp(api: DmPilotApi) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var password by remember { mutableStateOf("") }
     var loggedIn by remember { mutableStateOf(false) }
@@ -115,7 +119,9 @@ private fun PilotApp(api: DmPilotApi) {
                     }, {
                         scope.launch { loading = true; try { api.logout(); loggedIn = false; password = ""; status = null; inbox = emptyList(); automation = null; analytics = null; accounts = emptyList() } catch(e: Exception) { error = e.message } finally { loading = false } }
                     })
-                    else -> HomeScreen(status, automation, inbox.size, accounts) { accountId ->
+                    else -> HomeScreen(status, automation, inbox.size, accounts, onConnect = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(api.dashboardUrl())))
+                    }) { accountId ->
                         scope.launch { loading = true; try { api.selectAccount(accountId); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
                     }
                 }
@@ -143,7 +149,7 @@ private fun LoginScreen(password: String, onPassword: (String) -> Unit, loading:
 }
 
 @Composable
-private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?, inboxCount: Int, accounts: List<InstagramAccountOption>, onSelect: (String) -> Unit) {
+private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?, inboxCount: Int, accounts: List<InstagramAccountOption>, onConnect: () -> Unit, onSelect: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF30204E), Color(0xFF17182A), Color(0xFF111522))), RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("COMMAND CENTER  /  OVERVIEW", color = VioletBright, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
         Text("Your DMs.\nUnder control.", color = Color.White, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold)
@@ -173,7 +179,10 @@ private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?,
                 }
             }
         }
-        if(accounts.isEmpty()) Text("Connect Instagram once from the secure web dashboard, then refresh here.", color = Muted, fontSize = 12.sp)
+        if(accounts.isEmpty()) {
+            Text("Connect your own Instagram professional account. DM Pilot will open your installation's secure dashboard for Meta authorization.", color = Muted, fontSize = 12.sp)
+            Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text("Connect Instagram") }
+        }
     }
     PanelCard { Text("Safety status", color = Color.White, fontWeight = FontWeight.SemiBold); Text(automation?.summary ?: "Readiness information is unavailable.", color = Muted) }
 }
