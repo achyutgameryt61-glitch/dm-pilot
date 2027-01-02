@@ -81,6 +81,24 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     };
   }
 
+  async function waitForEmailRequestCompletion(requestKeys) {
+    const deadline = Date.now() + 5000;
+    let result;
+    while (Date.now() < deadline) {
+      await processNextCustomerEmailRequest({ requestKeys });
+      result = await pool.query(
+        `SELECT status FROM customer_email_requests
+          WHERE request_key = ANY($1::text[])`,
+        [requestKeys]
+      );
+      if (result.rowCount === requestKeys.length &&
+          result.rows.every((row) => row.status === 'completed')) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(result?.rowCount || 0, requestKeys.length, 'all durable email requests should exist');
+    assert.ok(result.rows.every((row) => row.status === 'completed'), 'all durable email requests should complete');
+  }
+
   async function waitForEmailCount(expected) {
     const deadline = Date.now() + 5000;
     while (sentVerificationEmails.length < expected && Date.now() < deadline) {
@@ -278,6 +296,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
         encrypted.includes('ciphertext');
     }));
 
+    await waitForEmailRequestCompletion(customerEmailRequestKeys.slice(0, 2));
     await waitForEmailCount(1);
     const completedRegistrationQueue = await pool.query(
       `SELECT status, encrypted_payload FROM customer_email_requests
@@ -324,6 +343,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     );
     assert.equal(resendQueue.rowCount, 2);
     assert.ok(resendQueue.rows.every((row) => row.status === 'pending'));
+    await waitForEmailRequestCompletion(customerEmailRequestKeys.slice(2, 4));
 
     // Wait for the resend transaction to cancel the original queued token and
     // atomically enqueue its replacement before the test worker drains mail.
@@ -375,6 +395,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     );
     assert.equal(resetQueue.rowCount, 2);
     assert.ok(resetQueue.rows.every((row) => row.status === 'pending'));
+    await waitForEmailRequestCompletion(customerEmailRequestKeys.slice(4, 6));
     await waitForEmailCount(3);
     const completedResetQueue = await pool.query(
       `SELECT status, encrypted_payload FROM customer_email_requests
