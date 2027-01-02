@@ -69,6 +69,10 @@ Do not commit real secrets or share them in chat, screenshots, or source files.
 - Meta App Review, Business Verification, and Advanced Access may be required before onboarding accounts outside app-role testers.
 - Hosting/database providers may have free-tier limits, sleep behavior, or expiration policies; verify retention before storing real customer data.
 
+## Staging and release runbook
+
+Before deploying the tenant draft anywhere, follow [`docs/STAGING_RELEASE_RUNBOOK.md`](docs/STAGING_RELEASE_RUNBOOK.md). It covers a separate staging service/database, exact environment requirements, migrations, email and worker validation, Android signing, and production cutover gates. Do not reuse or modify the existing single-owner Render production service during staging.
+
 ## Customer-tenant architecture draft
 
 The unmerged branch `security/tenant-account-isolation` adds customer registration and login, tenant-scoped account/inbox/settings/analytics access, email verification and password recovery, native session isolation, and cross-tenant integration tests. See [the account-isolation implementation and release gates](docs/ACCOUNT_ISOLATION.md). These changes are not live on the deployed Render service.
