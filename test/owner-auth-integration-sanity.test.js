@@ -93,14 +93,14 @@ test('disabling legacy owner login also disables existing owner sessions and wor
 test('workspace middleware is mounted before protected API and Meta OAuth routes', async () => {
   const server = await readFile(new URL('../server.js', import.meta.url), 'utf8');
   const ownerLogin = server.indexOf("app.post('/api/owner/login'");
-  const apiGuard = server.indexOf("app.use('/api', requireWorkspaceAuth)");
-  const authGuard = server.indexOf("app.use('/auth', requireWorkspaceAuth)");
+  const apiGuard = server.indexOf("app.use('/api', limitHttpRequests, requireWorkspaceAuth)");
+  const authGuard = server.indexOf("app.use('/auth', limitHttpRequests, requireWorkspaceAuth)");
   const apiStatus = server.indexOf("app.get('/api/status'");
   const metaStart = server.indexOf("app.get('/auth/meta'");
   assert.ok(ownerLogin >= 0 && ownerLogin < apiGuard, 'legacy owner login must remain reachable before API protection');
   assert.ok(apiGuard >= 0 && apiGuard < apiStatus, 'all application APIs must use workspace authentication');
   assert.ok(authGuard >= 0 && authGuard < metaStart, 'Meta OAuth must require authenticated workspace context');
-  assert.ok(server.includes("app.get('/auth/meta', requireSameOrigin, async"), 'Meta OAuth initiation must reject cross-origin requests');
+  assert.ok(server.includes("app.get('/auth/meta', limitHttpRequests, requireSameOrigin, async"), 'Meta OAuth initiation must reject cross-origin requests');
   assert.ok(server.includes("app.get('/webhook'"), 'Meta webhook verification must remain public');
   assert.ok(server.includes("app.post('/webhook'"), 'Meta webhook delivery must remain public');
 });
