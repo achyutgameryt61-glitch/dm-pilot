@@ -63,10 +63,22 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
   let cookieA;
   let cookieB;
 
-  async function request(path, { method = 'GET', body, cookie } = {}) {
+  async function request(path, { method = 'GET', body, cookie, csrf = true } = {}) {
     const headers = { Origin: origin, Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    if (cookie) headers.Cookie = cookie;
+    let requestCookie = cookie;
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(String(method).toUpperCase()) && csrf) {
+      const tokenHeaders = { Origin: origin, Accept: 'application/json' };
+      if (requestCookie) tokenHeaders.Cookie = requestCookie;
+      const tokenResponse = await fetch(origin + '/api/csrf-token', { headers: tokenHeaders });
+      const tokenData = await tokenResponse.json().catch(() => ({}));
+      assert.equal(tokenResponse.status, 200, 'a session-bound CSRF token should be issued before a mutation');
+      assert.match(tokenData.csrfToken || '', /^[a-f0-9]{64}$/);
+      const tokenCookieMatch = (tokenResponse.headers.get('set-cookie') || '').match(/dm_pilot\.sid=([^;]+)/);
+      if (tokenCookieMatch) requestCookie = `dm_pilot.sid=${tokenCookieMatch[1]}`;
+      headers['X-CSRF-Token'] = tokenData.csrfToken;
+    }
+    if (requestCookie) headers.Cookie = requestCookie;
     const response = await fetch(origin + path, {
       method,
       headers,
@@ -77,7 +89,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     return {
       response,
       data: await response.json().catch(() => ({})),
-      cookie: match ? `dm_pilot.sid=${match[1]}` : cookie
+      cookie: match ? `dm_pilot.sid=${match[1]}` : requestCookie
     };
   }
 
@@ -121,6 +133,14 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
   }
 
   try {
+    const missingCsrf = await request('/api/customer/register', {
+      method: 'POST',
+      csrf: false,
+      body: { email: `csrf-missing-${suffix}@example.test`, password: 'csrf-protection-test-password' }
+    });
+    assert.equal(missingCsrf.response.status, 403);
+    assert.equal(missingCsrf.data.code, 'CSRF_TOKEN_INVALID');
+
     userA = await registerCustomer({ email: emailA, password: 'customer-a-password-123' });
     userB = await registerCustomer({ email: emailB, password: 'customer-b-password-456' });
     assert.equal(userA.created, true);

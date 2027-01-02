@@ -119,3 +119,15 @@ test('rejects malformed Meta authorization codes before provider exchange', asyn
     );
   }
 });
+
+test('all state-changing requests use a session-bound synchronizer CSRF token; only signed Meta webhooks bypass it', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(source, /app\.use\(csrfTokenProtection\)/);
+  assert.match(source, /function csrfTokenProtection\(req, res, next\)/);
+  assert.match(source, /req\.session\?\.csrfToken/);
+  assert.match(source, /req\.get\('x-csrf-token'\)/);
+  assert.match(source, /req\.method === 'POST' && req\.path === '\/webhook'/);
+  assert.match(source, /app\.get\('\/api\/csrf-token', requireSameOrigin/);
+  assert.match(source, /getOrCreateCsrfToken\(req\.session\)/);
+});

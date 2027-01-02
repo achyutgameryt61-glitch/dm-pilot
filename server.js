@@ -8,6 +8,7 @@ import connectPgSimple from 'connect-pg-simple';
 import { verifyMetaSignature } from './lib/webhook-security.js';
 import { getVerifiedWebhookChallenge } from './lib/meta-webhook-verification.js';
 import { isSameOriginRequest, isValidAppOrigin, isValidMetaRedirectUri, isValidOAuthState, requireMetaAuthorizationCode } from './lib/request-security.js';
+import { getOrCreateCsrfToken, isValidCsrfToken } from './lib/csrf-protection.js';
 import { validateMetaGraphVersion } from './lib/meta-graph.js';
 import { extractIncomingMessages } from './lib/webhook-events.js';
 import { buildAutomationReadiness } from './lib/automation-readiness.js';
@@ -87,6 +88,7 @@ app.use(session({
     maxAge: 12 * 60 * 60 * 1000
   }
 }));
+app.use(csrfTokenProtection);
 app.use(express.static('public'));
 
 // A shared per-IP request budget protects every customer API and Meta OAuth
@@ -165,6 +167,30 @@ function requireSameOrigin(req, res, next) {
   })) return res.status(403).json({ ok: false, error: 'Cross-origin request blocked.' });
   next();
 }
+
+function csrfTokenProtection(req, res, next) {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
+    return next();
+  }
+
+  // Meta webhook deliveries use their own HMAC-SHA256 request signature.
+  // No other state-changing route is exempt from the synchronizer token.
+  if (req.method === 'POST' && req.path === '/webhook') return next();
+
+  if (!isValidCsrfToken(req.session?.csrfToken, req.get('x-csrf-token'))) {
+    return res.status(403).json({
+      ok: false,
+      code: 'CSRF_TOKEN_INVALID',
+      error: 'A valid security token is required. Refresh the page and try again.'
+    });
+  }
+  return next();
+}
+
+app.get('/api/csrf-token', requireSameOrigin, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  return res.json({ csrfToken: getOrCreateCsrfToken(req.session) });
+});
 
 const ownerPasswordHash = process.env.LEGACY_OWNER_LOGIN === 'false' ? '' : (process.env.APP_OWNER_PASSWORD_HASH || '');
 

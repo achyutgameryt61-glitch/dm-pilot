@@ -23,34 +23,46 @@ $('owner-password-toggle').addEventListener('click',()=>{
  setPasswordVisibility('owner-password','owner-password-toggle',$('owner-password').type==='password');
 });
 function toast(message){const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2600)}
-async function loadHomeAnalytics(){try{const response=await fetch('/api/analytics',{headers:{Accept:'application/json'}});if(!response.ok)throw new Error();const data=await response.json();const a=data.analytics;$('home-total').textContent=Number(a.totalMessages).toLocaleString();$('home-replied').textContent=Number(a.totalReplies).toLocaleString();$('home-attention').textContent=Number(a.needsAttention).toLocaleString();$('home-new').textContent=Number(a.newMessages24h).toLocaleString();$('home-new-replied').textContent=Number(a.replies24h).toLocaleString();$('home-new-attention').textContent=Number(a.needsAttention24h).toLocaleString();}catch{for(const id of ['home-total','home-replied','home-attention','home-new','home-new-replied','home-new-attention'])$(id).textContent='—';}}
-async function refreshStatus(){try{const response=await fetch('/api/status',{headers:{Accept:'application/json'}});if(!response.ok)throw new Error();const data=await response.json();if(data.connected){$('connection-state').textContent=data.username?'@'+data.username:'Connected to Meta';$('account-copy').textContent='Your Instagram account is connected. Automation remains paused until it is safely enabled.';$('connect').textContent='Reconnect with Meta';await loadHomeAnalytics();}else{$('connection-state').textContent='Not connected to Meta';$('account-copy').textContent='Connect your Instagram account to start setting up DM automation.';$('connect').textContent='Connect with Meta';for(const id of ['home-total','home-replied','home-attention','home-new','home-new-replied','home-new-attention'])$(id).textContent='—';}}catch{$('connection-state').textContent='Connection status unavailable';}}
+async function apiFetch(input,options={}){
+ const requestUrl=new URL(String(input),window.location.href);
+ const method=String(options.method||'GET').toUpperCase();
+ const headers=new Headers(options.headers||{});
+ if(requestUrl.origin===window.location.origin&&!['GET','HEAD','OPTIONS'].includes(method)&&requestUrl.pathname!=='/webhook'){
+  const tokenResponse=await fetch('/api/csrf-token',{headers:{Accept:'application/json'},credentials:'same-origin'});
+  const tokenData=await tokenResponse.json().catch(()=>({}));
+  if(!tokenResponse.ok||typeof tokenData.csrfToken!=='string')throw new Error('Could not establish a secure request token. Refresh and try again.');
+  headers.set('X-CSRF-Token',tokenData.csrfToken);
+ }
+ return fetch(input,{...options,headers,credentials:options.credentials||'same-origin'});
+}
+async function loadHomeAnalytics(){try{const response=await apiFetch('/api/analytics',{headers:{Accept:'application/json'}});if(!response.ok)throw new Error();const data=await response.json();const a=data.analytics;$('home-total').textContent=Number(a.totalMessages).toLocaleString();$('home-replied').textContent=Number(a.totalReplies).toLocaleString();$('home-attention').textContent=Number(a.needsAttention).toLocaleString();$('home-new').textContent=Number(a.newMessages24h).toLocaleString();$('home-new-replied').textContent=Number(a.replies24h).toLocaleString();$('home-new-attention').textContent=Number(a.needsAttention24h).toLocaleString();}catch{for(const id of ['home-total','home-replied','home-attention','home-new','home-new-replied','home-new-attention'])$(id).textContent='—';}}
+async function refreshStatus(){try{const response=await apiFetch('/api/status',{headers:{Accept:'application/json'}});if(!response.ok)throw new Error();const data=await response.json();if(data.connected){$('connection-state').textContent=data.username?'@'+data.username:'Connected to Meta';$('account-copy').textContent='Your Instagram account is connected. Automation remains paused until it is safely enabled.';$('connect').textContent='Reconnect with Meta';await loadHomeAnalytics();}else{$('connection-state').textContent='Not connected to Meta';$('account-copy').textContent='Connect your Instagram account to start setting up DM automation.';$('connect').textContent='Connect with Meta';for(const id of ['home-total','home-replied','home-attention','home-new','home-new-replied','home-new-attention'])$(id).textContent='—';}}catch{$('connection-state').textContent='Connection status unavailable';}}
 $('connect').addEventListener('click',()=>{window.location.href='/auth/meta'});
 $('preview-toggle').addEventListener('click',async()=>{
  const button=$('preview-toggle');button.disabled=true;
  try{
-  const statusResponse=await fetch('/api/automation/status',{headers:{Accept:'application/json'}});
+  const statusResponse=await apiFetch('/api/automation/status',{headers:{Accept:'application/json'}});
   const statusData=await statusResponse.json();if(!statusResponse.ok)throw new Error(statusData.error||'Could not check automation readiness.');
   if(statusData.readiness.automationEnabled){
    if(!window.confirm('Pause automatic Instagram replies?'))return;
-   const response=await fetch('/api/automation/disable',{method:'POST',headers:{Accept:'application/json'}});
+   const response=await apiFetch('/api/automation/disable',{method:'POST',headers:{Accept:'application/json'}});
    const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not pause automation.');
    $('automation-state').textContent='Paused';button.textContent='Enable Automation';toast('Automation paused safely');return;
   }
   if(!statusData.readiness.canEnable){toast('Automation is still locked. Open Automation to see the remaining checks.');return;}
   if(!window.confirm('Enable automatic AI replies for your connected Instagram account? DM Pilot will reply to eligible incoming DMs within Instagram’s messaging window.'))return;
-  const response=await fetch('/api/automation/enable',{method:'POST',headers:{Accept:'application/json'}});
+  const response=await apiFetch('/api/automation/enable',{method:'POST',headers:{Accept:'application/json'}});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Automation could not be enabled.');
   $('automation-state').textContent='Enabled';button.textContent='Pause Automation';toast('Automatic replies enabled');
  }catch(error){toast(error.message);}
  finally{button.disabled=false;}
 });
-async function loadInstructions(){ $('settings-state').textContent='Loading saved instructions…';try{const response=await fetch('/api/instructions',{headers:{Accept:'application/json'}});if(response.status===401){$('settings-state').textContent='Connect and select your Instagram account before saving instructions.';return;}if(!response.ok)throw new Error();const data=await response.json();$('reply-instructions').value=data.instructions||'';$('settings-state').textContent=data.updatedAt?'Saved instructions loaded.':'No instructions saved yet.';}catch{$('settings-state').textContent='Could not load settings. Please try again.';}}
+async function loadInstructions(){ $('settings-state').textContent='Loading saved instructions…';try{const response=await apiFetch('/api/instructions',{headers:{Accept:'application/json'}});if(response.status===401){$('settings-state').textContent='Connect and select your Instagram account before saving instructions.';return;}if(!response.ok)throw new Error();const data=await response.json();$('reply-instructions').value=data.instructions||'';$('settings-state').textContent=data.updatedAt?'Saved instructions loaded.':'No instructions saved yet.';}catch{$('settings-state').textContent='Could not load settings. Please try again.';}}
 $('test-ai').addEventListener('click',async()=>{
  const button=$('test-ai'),state=$('ai-test-state');
  button.disabled=true;button.textContent='Testing AI…';state.textContent='Sending a short dummy prompt to the configured AI provider. No Instagram message will be sent.';
  try{
-  const response=await fetch('/api/ai/test',{method:'POST',headers:{'Accept':'application/json'}});
+  const response=await apiFetch('/api/ai/test',{method:'POST',headers:{'Accept':'application/json'}});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'AI connection test failed.');
   state.textContent='AI connection successful. Test response: '+data.reply;
@@ -59,7 +71,7 @@ $('test-ai').addEventListener('click',async()=>{
   state.textContent=error.message==='Failed to fetch'?'Could not reach DM Pilot. Check your connection.':error.message;
  }finally{button.disabled=false;button.textContent='Test AI connection';}
 });
-$('save-instructions').addEventListener('click',async()=>{const button=$('save-instructions');button.disabled=true;button.textContent='Saving…';$('settings-state').textContent='';try{const response=await fetch('/api/instructions',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({instructions:$('reply-instructions').value})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Save failed');$('settings-state').textContent='Instructions saved. Automation is still OFF.';toast('Reply instructions saved');}catch(error){$('settings-state').textContent=error.message==='Failed to fetch'?'Could not reach DM Pilot. Check your connection.':error.message;}finally{button.disabled=false;button.textContent='Save instructions';}});
+$('save-instructions').addEventListener('click',async()=>{const button=$('save-instructions');button.disabled=true;button.textContent='Saving…';$('settings-state').textContent='';try{const response=await apiFetch('/api/instructions',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({instructions:$('reply-instructions').value})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Save failed');$('settings-state').textContent='Instructions saved. Automation is still OFF.';toast('Reply instructions saved');}catch(error){$('settings-state').textContent=error.message==='Failed to fetch'?'Could not reach DM Pilot. Check your connection.':error.message;}finally{button.disabled=false;button.textContent='Save instructions';}});
 let inboxCursor=null;let inboxLoading=false;
 async function loadInbox(append=false){
  if(inboxLoading)return;inboxLoading=true;
@@ -68,7 +80,7 @@ async function loadInbox(append=false){
  $('inbox-note').textContent='';more.hidden=true;more.disabled=true;more.textContent='Loading…';
  try{
   const params=new URLSearchParams({limit:'50'});if(append&&inboxCursor)params.set('before',inboxCursor);
-  const response=await fetch('/api/inbox?'+params.toString(),{headers:{Accept:'application/json'}});
+  const response=await apiFetch('/api/inbox?'+params.toString(),{headers:{Accept:'application/json'}});
   if(response.status===401){list.innerHTML='<div class="message-empty">Connect and select your Instagram account to view its inbox.</div>';return;}
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Inbox unavailable');
   if(!append)list.innerHTML='';
@@ -89,7 +101,7 @@ async function loadInbox(append=false){
      if(!window.confirm('This sends one real AI-generated Instagram reply to the sender of this DM. Continue?'))return;
      testReply.disabled=true;testReply.textContent='Sending one reply…';$('inbox-note').textContent='';
      try{
-      const response=await fetch('/api/inbox/'+encodeURIComponent(message.id)+'/test-reply',{method:'POST',headers:{Accept:'application/json'}});
+      const response=await apiFetch('/api/inbox/'+encodeURIComponent(message.id)+'/test-reply',{method:'POST',headers:{Accept:'application/json'}});
       const result=await response.json();if(!response.ok)throw new Error(result.error||'One-time reply failed.');
       toast('One AI reply sent successfully');$('inbox-note').textContent='Confirmed reply: '+result.reply;await loadInbox(false);await loadHomeAnalytics();
      }catch(error){$('inbox-note').textContent=error.message;testReply.disabled=false;testReply.textContent='Send one AI test reply';}
@@ -107,10 +119,10 @@ async function loadInbox(append=false){
 }
 $('refresh-inbox').addEventListener('click',()=>loadInbox(false));
 $('load-older-inbox').addEventListener('click',()=>loadInbox(true));
-async function loadAnalytics(){ $('analytics-note').textContent='Loading account analytics…';try{const response=await fetch('/api/analytics',{headers:{Accept:'application/json'}});if(response.status===401){$('analytics-note').textContent='Connect and select your Instagram account to view real analytics.';return;}const data=await response.json();if(!response.ok)throw new Error(data.error||'Analytics unavailable');const a=data.analytics;const values={total:a.totalMessages,replies:a.totalReplies,new:a.newMessages24h,repliesDay:a.replies24h,attention:a.needsAttention,attentionDay:a.needsAttention24h};for(const [key,value] of Object.entries(values))$('metric-'+key).textContent=Number(value).toLocaleString();$('analytics-note').textContent=a.totalMessages===0?'No incoming messages have been recorded yet. Your analytics will appear here after messages arrive.':'Only messages recorded by DM Pilot are included. Confirmed AI replies count only after a successful send.';$('analytics-updated').textContent='Live account data · Last 24 hours and lifetime totals';}catch(error){$('analytics-note').textContent=error.message==='Failed to fetch'?'Could not reach DM Pilot. Check your connection.':error.message;}}
+async function loadAnalytics(){ $('analytics-note').textContent='Loading account analytics…';try{const response=await apiFetch('/api/analytics',{headers:{Accept:'application/json'}});if(response.status===401){$('analytics-note').textContent='Connect and select your Instagram account to view real analytics.';return;}const data=await response.json();if(!response.ok)throw new Error(data.error||'Analytics unavailable');const a=data.analytics;const values={total:a.totalMessages,replies:a.totalReplies,new:a.newMessages24h,repliesDay:a.replies24h,attention:a.needsAttention,attentionDay:a.needsAttention24h};for(const [key,value] of Object.entries(values))$('metric-'+key).textContent=Number(value).toLocaleString();$('analytics-note').textContent=a.totalMessages===0?'No incoming messages have been recorded yet. Your analytics will appear here after messages arrive.':'Only messages recorded by DM Pilot are included. Confirmed AI replies count only after a successful send.';$('analytics-updated').textContent='Live account data · Last 24 hours and lifetime totals';}catch(error){$('analytics-note').textContent=error.message==='Failed to fetch'?'Could not reach DM Pilot. Check your connection.':error.message;}}
 $('refresh-analytics').addEventListener('click',loadAnalytics);
 document.querySelectorAll('.nav').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.nav').forEach(item=>item.classList.remove('active'));button.classList.add('active');const tab=button.dataset.tab;$('home-view').classList.toggle('hidden',tab!=='Home');$('inbox-view').classList.toggle('open',tab==='Inbox');$('settings-view').classList.toggle('open',tab==='Settings');$('analytics-view').classList.toggle('open',tab==='Analytics');$('automation-view').classList.toggle('open',tab==='Automation');if(tab==='Inbox')loadInbox();else if(tab==='Settings')loadInstructions();else if(tab==='Analytics')loadAnalytics();else if(tab==='Automation')loadAutomationReadiness();}));
-async function loadAutomationReadiness(){const list=$('automation-checks');list.innerHTML='<div class="message-empty">Checking account safety requirements…</div>';try{const response=await fetch('/api/automation/status',{headers:{Accept:'application/json'}});if(response.status===401){$('automation-page-state').textContent='Not connected';$('automation-summary').textContent='Connect and select an Instagram account to check its readiness.';list.innerHTML='<div class="message-empty">No account is selected.</div>';return;}const data=await response.json();if(!response.ok)throw new Error(data.error||'Readiness check unavailable');const r=data.readiness;$('automation-page-state').textContent=r.automationEnabled?'Enabled':r.canEnable?'Ready':'Locked';$('automation-summary').textContent=r.summary;$('automation-state').textContent=r.automationEnabled?'Enabled':'Paused';$('preview-toggle').textContent=r.automationEnabled?'Pause Automation':'Enable Automation';list.innerHTML='';for(const check of r.checks){const row=document.createElement('div');row.className='readiness-row';const mark=document.createElement('div');mark.className='readiness-mark'+(check.ready?' ready':'');mark.textContent=check.ready?'✓':'•';const copy=document.createElement('div');copy.className='readiness-copy';const title=document.createElement('strong');title.textContent=check.label;const detail=document.createElement('span');detail.textContent=check.detail;copy.append(title,detail);row.append(mark,copy);list.append(row);}}catch(error){$('automation-page-state').textContent='Unavailable';$('automation-summary').textContent=error.message;list.innerHTML='';}}
+async function loadAutomationReadiness(){const list=$('automation-checks');list.innerHTML='<div class="message-empty">Checking account safety requirements…</div>';try{const response=await apiFetch('/api/automation/status',{headers:{Accept:'application/json'}});if(response.status===401){$('automation-page-state').textContent='Not connected';$('automation-summary').textContent='Connect and select an Instagram account to check its readiness.';list.innerHTML='<div class="message-empty">No account is selected.</div>';return;}const data=await response.json();if(!response.ok)throw new Error(data.error||'Readiness check unavailable');const r=data.readiness;$('automation-page-state').textContent=r.automationEnabled?'Enabled':r.canEnable?'Ready':'Locked';$('automation-summary').textContent=r.summary;$('automation-state').textContent=r.automationEnabled?'Enabled':'Paused';$('preview-toggle').textContent=r.automationEnabled?'Pause Automation':'Enable Automation';list.innerHTML='';for(const check of r.checks){const row=document.createElement('div');row.className='readiness-row';const mark=document.createElement('div');mark.className='readiness-mark'+(check.ready?' ready':'');mark.textContent=check.ready?'✓':'•';const copy=document.createElement('div');copy.className='readiness-copy';const title=document.createElement('strong');title.textContent=check.label;const detail=document.createElement('span');detail.textContent=check.detail;copy.append(title,detail);row.append(mark,copy);list.append(row);}}catch(error){$('automation-page-state').textContent='Unavailable';$('automation-summary').textContent=error.message;list.innerHTML='';}}
 const authChangeKey='dmPilotAuthChanged';
 function broadcastAuthChange(){
  try{localStorage.setItem(authChangeKey,String(Date.now()));}catch{}
@@ -156,26 +168,26 @@ $('customer-login-form').addEventListener('submit',async event=>{
  const email=$('customer-email').value.trim(),password=$('customer-password').value;
  try{
   if(authMode==='owner'){
-   const response=await fetch('/api/owner/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},credentials:'same-origin',body:JSON.stringify({password:$('owner-password').value})});
+   const response=await apiFetch('/api/owner/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},credentials:'same-origin',body:JSON.stringify({password:$('owner-password').value})});
    const data=await response.json();if(!response.ok)throw new Error(data.error||'Owner login failed.');
    clearLoginPasswords();broadcastAuthChange();window.location.reload();return;
   }
   if(authMode==='register'){
-   const response=await fetch('/api/customer/register',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email,password,workspaceName:$('customer-workspace').value})});
+   const response=await apiFetch('/api/customer/register',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email,password,workspaceName:$('customer-workspace').value})});
    const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not create account.');
    error.textContent=data.message||'Check your email for a verification link.';
    clearLoginPasswords();return;
   }
   if(authMode==='reset'){
    if(!pendingPasswordResetToken)throw new Error('This password reset link is missing or expired. Request a new one.');
-   const response=await fetch('/api/customer/password-reset/complete',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token:pendingPasswordResetToken,password})});
+   const response=await apiFetch('/api/customer/password-reset/complete',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token:pendingPasswordResetToken,password})});
    const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not reset your password.');
    pendingPasswordResetToken=null;
    setAuthMode('login');
    error.textContent=data.message||'Password updated. Sign in with your new password.';
    return;
   }
-  const response=await fetch('/api/customer/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email,password})});
+  const response=await apiFetch('/api/customer/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email,password})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Sign in failed.');
   clearLoginPasswords();broadcastAuthChange();window.location.reload();
  }catch(err){error.textContent=err.message==='Failed to fetch'?'Could not reach DM Pilot. Check your connection.':err.message;}
@@ -185,7 +197,7 @@ $('resend-verification').addEventListener('click',async()=>{
  const email=$('customer-email').value.trim();
  if(!email){$('owner-login-error').textContent='Enter your email address first.';return;}
  try{
-  const response=await fetch('/api/customer/verification/resend',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email})});
+  const response=await apiFetch('/api/customer/verification/resend',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email})});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Could not resend verification email.');
   clearLoginPasswords();
@@ -198,7 +210,7 @@ $('forgot-password').addEventListener('click',async()=>{
  const email=$('customer-email').value.trim();
  if(!email){$('owner-login-error').textContent='Enter your email address first.';return;}
  try{
-  const response=await fetch('/api/customer/password-reset/request',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email})});
+  const response=await apiFetch('/api/customer/password-reset/request',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email})});
   const data=await response.json();clearLoginPasswords();$('owner-login-error').textContent=data.message||'If the account exists, a reset link will be sent.';
  }catch{$('owner-login-error').textContent='Could not request a reset link. Please try again.';}
 });
@@ -209,7 +221,7 @@ async function processAccountLink(){
  if(verifyToken){
   setAuthMode('login');
   try{
-   const response=await fetch('/api/customer/verify-email',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token:verifyToken})});
+   const response=await apiFetch('/api/customer/verify-email',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token:verifyToken})});
    const data=await response.json();$('owner-login-error').textContent=data.message||data.error||'Email verification complete.';
   }catch{$('owner-login-error').textContent='Could not verify email. Please try the link again.';}
   history.replaceState(null,'',location.pathname);
@@ -233,14 +245,14 @@ async function initializeOwnerAccess(){
  }
  if(location.protocol==='file:'){login.classList.add('hidden');shell.classList.remove('hidden');nav.classList.remove('hidden');return;}
  try{
-  const customerResponse=await fetch('/api/customer/status',{headers:{Accept:'application/json'},credentials:'same-origin'});
+  const customerResponse=await apiFetch('/api/customer/status',{headers:{Accept:'application/json'},credentials:'same-origin'});
   const customerState=customerResponse.ok?await customerResponse.json():{authenticated:false};
   if(customerState.authenticated){
    $('claim-legacy-workspace').classList.add('hidden');
    login.classList.add('hidden');shell.classList.remove('hidden');nav.classList.remove('hidden');logout.classList.remove('hidden');
    refreshStatus();return;
   }
-  const ownerResponse=await fetch('/api/owner/status',{headers:{Accept:'application/json'},credentials:'same-origin'});
+  const ownerResponse=await apiFetch('/api/owner/status',{headers:{Accept:'application/json'},credentials:'same-origin'});
   const ownerState=ownerResponse.ok?await ownerResponse.json():{required:true,authenticated:false};
   if(ownerState.required&&ownerState.authenticated){
    $('claim-legacy-workspace').classList.remove('hidden');
@@ -261,7 +273,7 @@ $('claim-legacy-workspace').addEventListener('click',async()=>{
  const password=window.prompt('Create a password with at least 12 characters:');
  if(!password)return;
  try{
-  const response=await fetch('/api/customer/claim-legacy',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email,password})});
+  const response=await apiFetch('/api/customer/claim-legacy',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({email,password})});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Could not set up personal login.');
   window.alert(data.message||'Check your email to verify the personal login.');
@@ -269,7 +281,7 @@ $('claim-legacy-workspace').addEventListener('click',async()=>{
 });
 $('owner-logout').addEventListener('click',async()=>{
  try{
-  const response=await fetch('/api/customer/logout',{method:'POST',headers:{Accept:'application/json'},credentials:'same-origin'});
+  const response=await apiFetch('/api/customer/logout',{method:'POST',headers:{Accept:'application/json'},credentials:'same-origin'});
   if(!response.ok)throw new Error();
   broadcastAuthChange();window.location.reload();
  }catch{$('owner-login-error').textContent='Could not log out. Please retry.';}

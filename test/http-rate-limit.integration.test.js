@@ -29,14 +29,37 @@ test('shared PostgreSQL HTTP limiter protects API and OAuth routes and returns R
   // not inherit another run's counter.
   const forwardedIp = `2001:db8::${randomBytes(4).toString('hex')}`;
 
+  const csrfTokenCache = new Map();
   async function request(path, { method = 'GET', body, cookie, ip = forwardedIp } = {}) {
     const headers = {
       Origin: origin,
       'X-Forwarded-For': ip,
       Accept: 'application/json'
     };
+    let requestCookie = cookie;
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(String(method).toUpperCase())) {
+      const cacheKey = `${ip}:${requestCookie || 'anonymous'}`;
+      let token = csrfTokenCache.get(cacheKey);
+      if (!token) {
+        const tokenHeaders = {
+          Origin: origin,
+          'X-Forwarded-For': ip,
+          Accept: 'application/json'
+        };
+        if (requestCookie) tokenHeaders.Cookie = requestCookie;
+        const tokenResponse = await fetch(`${origin}/api/csrf-token`, { headers: tokenHeaders });
+        const tokenData = await tokenResponse.json().catch(() => ({}));
+        assert.equal(tokenResponse.status, 200, 'a session-bound CSRF token should be issued before a mutation');
+        assert.match(tokenData.csrfToken || '', /^[a-f0-9]{64}$/);
+        const tokenCookieMatch = (tokenResponse.headers.get('set-cookie') || '').match(/dm_pilot\.sid=([^;]+)/);
+        if (tokenCookieMatch) requestCookie = `dm_pilot.sid=${tokenCookieMatch[1]}`;
+        token = tokenData.csrfToken;
+        csrfTokenCache.set(`${ip}:${requestCookie || 'anonymous'}`, token);
+      }
+      headers['X-CSRF-Token'] = token;
+    }
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    if (cookie) headers.Cookie = cookie;
+    if (requestCookie) headers.Cookie = requestCookie;
     return fetch(`${origin}${path}`, {
       method,
       headers,

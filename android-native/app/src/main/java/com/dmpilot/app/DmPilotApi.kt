@@ -25,16 +25,40 @@ class DmPilotApi {
     private val client = OkHttpClient.Builder().cookieJar(cookies).connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
+    private fun fetchCsrfToken(): String {
+        val tokenRequest = Request.Builder().url(base + "/api/csrf-token")
+            .header("Accept", "application/json")
+            .header("Origin", base)
+            .header("Sec-Fetch-Site", "same-origin")
+            .get()
+            .build()
+        val tokenResponse = client.newCall(tokenRequest).execute()
+        val tokenCode = tokenResponse.code
+        val tokenSuccess = tokenResponse.isSuccessful
+        val tokenText = tokenResponse.use { it.body?.string().orEmpty() }
+        if (!tokenSuccess) throw IOException("Could not obtain a secure request token (" + tokenCode + ").")
+        val token = try { JSONObject(tokenText).optString("csrfToken") } catch(_:Exception) { "" }
+        if (!token.matches(Regex("^[a-f0-9]{64}$"))) {
+            throw IOException("The server returned an invalid security token.")
+        }
+        return token
+    }
+
     private fun request(path:String, method:String="GET", body:JSONObject?=null): JSONObject {
         val builder = Request.Builder().url(base + path)
             .header("Accept", "application/json")
             .header("Origin", base)
             .header("Sec-Fetch-Site", "same-origin")
-        if(method == "POST") builder.post((body ?: JSONObject()).toString().toRequestBody(jsonType))
+        if(method == "POST") {
+            builder.header("X-CSRF-Token", fetchCsrfToken())
+            builder.post((body ?: JSONObject()).toString().toRequestBody(jsonType))
+        }
         val response = client.newCall(builder.build()).execute()
-        val text = response.body?.string().orEmpty()
-        if(!response.isSuccessful) {
-            val message = try { JSONObject(text).optString("error", "Request failed (" + response.code + ")") } catch(_:Exception) { "Request failed (" + response.code + ")" }
+        val statusCode = response.code
+        val successful = response.isSuccessful
+        val text = response.use { it.body?.string().orEmpty() }
+        if(!successful) {
+            val message = try { JSONObject(text).optString("error", "Request failed (" + statusCode + ")") } catch(_:Exception) { "Request failed (" + statusCode + ")" }
             throw IOException(message)
         }
         return if(text.isBlank()) JSONObject() else JSONObject(text)
