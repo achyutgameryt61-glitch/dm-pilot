@@ -17,7 +17,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
   const { getPool, enqueueIncomingInstagramMessage, closePool } = await import('../lib/account-store.js');
   const { registerCustomer, verifyCustomerEmail } = await import('../lib/customer-accounts.js');
   const { saveTenantInstagramAccount } = await import('../lib/tenant-account-store.js');
-  const { processNextCustomerEmailRequest } = await import('../lib/customer-email-requests.js');
+  const { getCustomerEmailRequestKey, processNextCustomerEmailRequest } = await import('../lib/customer-email-requests.js');
   const { processNextCustomerEmailOutboxJob } = await import('../lib/customer-email-outbox.js');
   const previousEmailEnv = {
     appOrigin: process.env.APP_ORIGIN,
@@ -49,6 +49,14 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
   const emailA = `http-a-${suffix}@example.test`;
   const emailB = `http-b-${suffix}@example.test`;
   const newRegistrationEmail = `http-register-${suffix}@example.test`;
+  const customerEmailRequestKeys = [
+    getCustomerEmailRequestKey('register', emailA),
+    getCustomerEmailRequestKey('register', newRegistrationEmail),
+    getCustomerEmailRequestKey('verification_resend', `pending-resend-${suffix}@example.test`),
+    getCustomerEmailRequestKey('verification_resend', `unknown-resend-${suffix}@example.test`),
+    getCustomerEmailRequestKey('password_reset', emailA),
+    getCustomerEmailRequestKey('password_reset', `unknown-reset-${suffix}@example.test`)
+  ];
   let userA;
   let userB;
   let pendingResendUser;
@@ -76,7 +84,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
   async function waitForEmailCount(expected) {
     const deadline = Date.now() + 5000;
     while (sentVerificationEmails.length < expected && Date.now() < deadline) {
-      await processNextCustomerEmailRequest();
+      await processNextCustomerEmailRequest({ requestKeys: customerEmailRequestKeys });
       const targets = await pool.query(
         'SELECT id FROM customer_users WHERE email_normalized = ANY($1::text[])',
         [[emailA, emailB, newRegistrationEmail, `pending-resend-${suffix}@example.test`]]
