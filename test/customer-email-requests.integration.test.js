@@ -13,6 +13,7 @@ test('customer email intake is durably encrypted, recovers expired leases, and a
   process.env.TOKEN_ENCRYPTION_KEY ||= randomBytes(32).toString('hex');
 
   const { getPool, closePool } = await import('../lib/account-store.js');
+  const { registerCustomer } = await import('../lib/customer-accounts.js');
   const {
     enqueueCustomerEmailRequest,
     claimNextCustomerEmailRequest,
@@ -56,14 +57,25 @@ test('customer email intake is durably encrypted, recovers expired leases, and a
     assert.equal(before.rowCount, 0);
 
     // Simulate a worker crash twice after claiming the durable command.
-    const firstLease = await claimNextCustomerEmailRequest();
+    const firstLease = await claimNextCustomerEmailRequest({ requestIds: [requestId] });
     assert.equal(firstLease.id, requestId);
     assert.equal(firstLease.attempt, 1);
+
+    // Simulate a crash after the account/token/outbox transaction commits
+    // but before the request row is acknowledged. The retry must be safe.
+    const firstAttempt = await registerCustomer({
+      email,
+      password,
+      workspaceName: 'Durable test workspace'
+    });
+    assert.equal(firstAttempt.created, true);
+    userId = String(firstAttempt.userId);
+    tenantId = String(firstAttempt.tenantId);
     await pool.query(
       'UPDATE customer_email_requests SET lease_expires_at = NOW() - INTERVAL \'1 second\' WHERE id = $1',
       [requestId]
     );
-    const recoveredLease = await claimNextCustomerEmailRequest();
+    const recoveredLease = await claimNextCustomerEmailRequest({ requestIds: [requestId] });
     assert.equal(recoveredLease.id, requestId);
     assert.equal(recoveredLease.attempt, 2);
     await pool.query(
