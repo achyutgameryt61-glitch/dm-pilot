@@ -17,7 +17,7 @@ import {
   expireUncertainWebhookSends,
   closePool
 } from '../lib/account-store.js';
-import { saveTenantInstagramAccount, saveTenantAccountSettings, claimInstagramTokensForRefresh, completeInstagramTokenRefresh, releaseInstagramTokenRefresh } from '../lib/tenant-account-store.js';
+import { saveTenantInstagramAccount, getTenantInstagramAccount, saveTenantAccountSettings, claimInstagramTokensForRefresh, completeInstagramTokenRefresh, releaseInstagramTokenRefresh } from '../lib/tenant-account-store.js';
 
 const enabled = Boolean(process.env.DM_PILOT_TEST_DATABASE_URL);
 
@@ -459,6 +459,8 @@ test('Instagram Login cutover disables legacy credentials and automation while p
   const client = await pool.connect();
   const suffix = randomUUID();
   let tenantId;
+  let transactionOpen = true;
+  let clientReleased = false;
   try {
     await client.query('BEGIN');
     tenantId = (await client.query(
@@ -523,9 +525,54 @@ test('Instagram Login cutover disables legacy credentials and automation while p
     );
     assert.equal(history.rowCount, 1);
     assert.equal(history.rows[0].message_text, 'Keep this historical DM.');
-  } finally {
-    try { await client.query('ROLLBACK'); } catch {}
+
+    // Reconnect the same professional account using Instagram Login. The
+    // canonical Instagram user ID must reactivate the same row and retain
+    // the existing inbox/reply instructions; automation stays off.
+    await client.query('COMMIT');
+    transactionOpen = false;
     client.release();
+    clientReleased = true;
+
+    const reconnected = await saveTenantInstagramAccount({
+      tenantId: String(tenantId),
+      instagramUserId: 'legacy-cutover-' + suffix,
+      username: 'instagram_login_reconnected',
+      accessToken: 'fresh-instagram-login-token',
+      tokenExpiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000)
+    });
+    assert.equal(String(reconnected.id), String(accountId), 'reconnect must reuse the same account row');
+
+    const activeAccount = await getTenantInstagramAccount(
+      'legacy-cutover-' + suffix,
+      String(tenantId)
+    );
+    assert.equal(activeAccount.isActive, true);
+    assert.equal(activeAccount.accessToken, 'fresh-instagram-login-token');
+
+    const retainedSettings = await pool.query(
+      'SELECT reply_instructions, automation_enabled FROM account_settings WHERE account_id = $1',
+      [accountId]
+    );
+    assert.equal(retainedSettings.rows[0].reply_instructions, 'Preserve this reply style.');
+    assert.equal(retainedSettings.rows[0].automation_enabled, false);
+
+    const retainedHistory = await pool.query(
+      'SELECT message_text FROM webhook_inbox WHERE account_id = $1 AND event_key = $2',
+      [accountId, eventKey]
+    );
+    assert.equal(retainedHistory.rowCount, 1);
+    assert.equal(retainedHistory.rows[0].message_text, 'Keep this historical DM.');
+  } finally {
+    if (!clientReleased) {
+      if (transactionOpen) {
+        try { await client.query('ROLLBACK'); } catch {}
+      }
+      client.release();
+    }
+    if (tenantId) {
+      await pool.query('DELETE FROM tenants WHERE id = $1', [tenantId]).catch(() => {});
+    }
     await closePool();
   }
 });
