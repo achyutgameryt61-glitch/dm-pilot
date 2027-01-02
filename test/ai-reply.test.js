@@ -11,6 +11,9 @@ test('builds bounded prompt with owner instructions and untrusted DM', () => {
   assert.match(messages[0].content, /latest incoming message/);
   assert.match(messages[0].content, /Do not force a greeting/);
   assert.match(messages[0].content, /What's up\?/);
+  assert.match(messages[0].content, /sab theek\?/);
+  assert.match(messages[0].content, /Never repeat a question the sender has already answered/);
+  assert.match(messages[0].content, /end naturally without a question/);
   assert.equal(messages[1].content, 'Hello');
 });
 
