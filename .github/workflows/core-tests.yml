@@ -44,6 +44,23 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+      - name: Smoke-test staging preflight with dummy configuration
+        env:
+          NODE_ENV: production
+          DATABASE_URL: postgresql://ci_user:ci_placeholder@staging-db.example.test:5432/dm_pilot_stage?sslmode=verify-full
+          DATABASE_SSL: ""
+          DATABASE_SSL_REJECT_UNAUTHORIZED: "true"
+          SESSION_SECRET: ci-only-session-secret-value-with-more-than-32-bytes
+          TOKEN_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_ORIGIN: https://dm-pilot-staging.example.test
+          INSTAGRAM_REDIRECT_URI: https://dm-pilot-staging.example.test/auth/meta/callback
+          INSTAGRAM_APP_ID: ci-placeholder-app-id
+          INSTAGRAM_APP_SECRET: ci-placeholder-app-secret
+          META_VERIFY_TOKEN: ci-only-meta-webhook-verification-token-more-than-32
+          LEGACY_OWNER_LOGIN: "false"
+          RESEND_API_KEY: ci-placeholder-resend-key
+          EMAIL_FROM: DM Pilot CI <verified@example.test>
+        run: npm run staging:check
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Apply PostgreSQL migrations
