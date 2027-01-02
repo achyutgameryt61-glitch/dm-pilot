@@ -55,7 +55,7 @@ jobs:
             exit 1
           fi
           if ! grep -Fq "Tenant tester builds must not target the existing single-owner production service." <<< "$output"; then
-            printf '%s\\n' "$output"
+            printf '%s\n' "$output"
             echo "Gradle failed, but not for the expected production-origin safety guard."
             exit 1
           fi
