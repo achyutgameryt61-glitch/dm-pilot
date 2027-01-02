@@ -42,7 +42,7 @@ test('shared PostgreSQL HTTP limiter protects API and OAuth routes and returns R
     const second = await request('/auth/meta');
     assert.equal(second.status, 401); // OAuth is workspace-authenticated.
 
-    const blocked = await request('/api/customer/status');
+    const blocked = await request('/api/customer/claim-legacy');
     assert.equal(blocked.status, 429);
     assert.match(blocked.headers.get('retry-after') || '', /^\d+$/);
     assert.deepEqual(await blocked.json(), {
