@@ -16,6 +16,8 @@ Real Kotlin + Jetpack Compose Android application; not a WebView wrapper.
 
 Open this directory as an Android Gradle project, or use the native Android GitHub Actions workflow. The API origin defaults to the current DM Pilot service and can be changed with `-PDM_PILOT_API_BASE_URL=https://your-service.example`.
 
+**Important deployment boundary:** the default API origin is the currently deployed single-owner Render service. It does not yet run the unmerged customer-tenant backend, so customer registration/login in this native build must not be treated as live-ready against that URL. After the tenant backend has been reviewed and deliberately deployed to a separate verified staging service, build against that exact HTTPS origin with `-PDM_PILOT_API_BASE_URL=https://your-verified-staging-host`. Do not point a customer release at the existing production URL until the matching tenant backend is deployed and end-to-end tested.
+
 ## Before release
 
 - Verify the customer email sender/domain and test real registration, verification, password recovery, and logout flows.
