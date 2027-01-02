@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { closePool } from '../lib/account-store.js';
+import { processNextCustomerEmailRequest } from '../lib/customer-email-requests.js';
 import { processNextCustomerEmailOutboxJob } from '../lib/customer-email-outbox.js';
 import { getMissingEmailWorkerEnvironment, readBoundedInteger } from '../lib/worker-config.js';
 
@@ -21,8 +22,9 @@ async function loop() {
   if (busy || stopping) return;
   busy = true;
   try {
-    const worked = await processNextCustomerEmailOutboxJob();
-    if (!worked) await new Promise((resolve) => setTimeout(resolve, pollMs));
+    const requestWorked = await processNextCustomerEmailRequest();
+    const deliveryWorked = await processNextCustomerEmailOutboxJob();
+    if (!requestWorked && !deliveryWorked) await new Promise((resolve) => setTimeout(resolve, pollMs));
   } catch (error) {
     console.error('Customer email outbox worker cycle failed:', error.message);
     await new Promise((resolve) => setTimeout(resolve, pollMs));
