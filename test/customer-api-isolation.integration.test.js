@@ -100,12 +100,12 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.equal(await verifyCustomerEmail(userA.verificationToken), true);
     assert.equal(await verifyCustomerEmail(userB.verificationToken), true);
     const completedVerificationJobs = await pool.query(
-      `SELECT status FROM customer_email_outbox
+      `SELECT status, encrypted_payload FROM customer_email_outbox
         WHERE user_id = ANY($1::bigint[])`,
       [[userA.userId, userB.userId]]
     );
     assert.equal(completedVerificationJobs.rowCount, 2);
-    assert.ok(completedVerificationJobs.rows.every((row) => row.status === 'cancelled'));
+    assert.ok(completedVerificationJobs.rows.every((row) => row.status === 'cancelled' && JSON.stringify(row.encrypted_payload) === '{}'));
 
     const accountA = await saveTenantInstagramAccount({
       tenantId: userA.tenantId,
@@ -282,7 +282,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     let resendQueueRows;
     while (Date.now() < resendQueueDeadline) {
       resendQueueRows = await pool.query(
-        `SELECT status FROM customer_email_outbox
+        `SELECT status, encrypted_payload FROM customer_email_outbox
           WHERE user_id = $1 ORDER BY id`,
         [pendingResendUser.userId]
       );
@@ -300,6 +300,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
       [pendingResendUser.userId]
     );
     assert.deepEqual(resendQueueRows.rows.map((row) => row.status), ['cancelled', 'sent']);
+    assert.ok(resendQueueRows.rows.every((row) => JSON.stringify(row.encrypted_payload) === '{}'));
     assert.equal(sentVerificationEmails[1].url, 'https://api.resend.com/emails');
     assert.match(sentVerificationEmails[1].body.text, /#verify=/);
     assert.doesNotMatch(sentVerificationEmails[1].body.text, /\?verify=/);
