@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -26,7 +27,10 @@ import kotlinx.coroutines.launch
 
 private val Ink = Color(0xFF090B12)
 private val Panel = Color(0xFF111522)
-private val Violet = Color(0xFF8B7CFF)
+private val PanelRaised = Color(0xFF19182A)
+private val Violet = Color(0xFF9A83FF)
+private val VioletBright = Color(0xFFC2B5FF)
+private val Edge = Color(0xFF302A4B)
 private val Muted = Color(0xFF9299AC)
 
 class MainActivity : ComponentActivity() {
@@ -82,18 +86,21 @@ private fun PilotApp(api: DmPilotApi) {
         }
     } else {
         Scaffold(containerColor = Ink, bottomBar = {
-            NavigationBar(containerColor = Panel) {
+            NavigationBar(containerColor = Color(0xFF10111B), tonalElevation = 0.dp) {
                 listOf("Home", "Inbox", "Analytics", "Settings").forEach { item ->
                     NavigationBarItem(selected = page == item, onClick = { page = item }, icon = {
                         Icon(when(item) { "Inbox" -> Icons.AutoMirrored.Filled.Chat; "Analytics" -> Icons.Default.Analytics; "Settings" -> Icons.Default.Settings; else -> Icons.Default.Home }, contentDescription = item)
-                    }, label = { Text(item) })
+                    }, label = { Text(item) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = VioletBright, selectedTextColor = VioletBright, indicatorColor = Color(0xFF30264F), unselectedIconColor = Muted, unselectedTextColor = Muted))
                 }
             }
         }) { padding ->
-            Column(Modifier.fillMaxSize().background(Ink).padding(padding).padding(18.dp)) {
+            Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF171326), Ink, Color(0xFF080A10)))).padding(padding).padding(horizontal = 18.dp, vertical = 16.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column { Text("DM PILOT", color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 2.sp); Text("INSTAGRAM AUTOMATION", color = Muted, fontSize = 10.sp) }
-                    TextButton(onClick = { refresh() }) { Text("Refresh") }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                        Box(Modifier.size(42.dp).background(Brush.linearGradient(listOf(Violet, Color(0xFF4B2A91))), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Text("DP", color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 1.sp) }
+                        Column { Text("DM PILOT", color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 2.sp); Text("YOUR DM COMMAND CENTER", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp) }
+                    }
+                    TextButton(onClick = { refresh() }) { Text("↻  Refresh", color = VioletBright) }
                 }
                 Spacer(Modifier.height(18.dp))
                 error?.let { Text(it, color = Color(0xFFFF8B8B)) }
@@ -119,8 +126,10 @@ private fun PilotApp(api: DmPilotApi) {
 
 @Composable
 private fun LoginScreen(password: String, onPassword: (String) -> Unit, loading: Boolean, error: String?, onLogin: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Ink).windowInsetsPadding(WindowInsets.safeDrawing).padding(26.dp), verticalArrangement = Arrangement.Center) {
-        Text("DM PILOT", color = Violet, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+    Column(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF30204E), Color(0xFF151124), Ink), radius = 1100f)).windowInsetsPadding(WindowInsets.safeDrawing).padding(26.dp), verticalArrangement = Arrangement.Center) {
+        Box(Modifier.size(58.dp).background(Brush.linearGradient(listOf(Violet, Color(0xFF4B2A91))), RoundedCornerShape(19.dp)), contentAlignment = Alignment.Center) { Text("DP", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black) }
+        Spacer(Modifier.height(20.dp))
+        Text("DM PILOT", color = VioletBright, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
         Spacer(Modifier.height(10.dp))
         Text("Your DMs. Under control.", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("Secure owner sign-in", color = Muted)
@@ -135,8 +144,18 @@ private fun LoginScreen(password: String, onPassword: (String) -> Unit, loading:
 
 @Composable
 private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?, inboxCount: Int, accounts: List<InstagramAccountOption>, onSelect: (String) -> Unit) {
-    Text("Overview", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(12.dp))
+    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF30204E), Color(0xFF17182A), Color(0xFF111522))), RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("COMMAND CENTER  /  OVERVIEW", color = VioletBright, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+        Text("Your DMs.\nUnder control.", color = Color.White, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold)
+        Text("A clear view of your Instagram activity and automation.", color = Color(0xFFB6B1C8), fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Box(Modifier.size(7.dp).background(if (automation?.enabled == true) Color(0xFF62D6A0) else Color(0xFFFFB86B), RoundedCornerShape(50)))
+            Text(if (automation?.enabled == true) "AUTOMATION ACTIVE" else "AUTOMATION PAUSED", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        }
+    }
+    Spacer(Modifier.height(18.dp))
+    Text("Overview", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         StatCard("Instagram", status?.username ?: "Not connected", Modifier.weight(1f))
         StatCard("Inbox", inboxCount.toString(), Modifier.weight(1f))
@@ -221,5 +240,5 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
 
 @Composable
 private fun PanelCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().padding(bottom = 10.dp).background(Panel, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp), content = content)
+    Column(modifier.fillMaxWidth().padding(bottom = 11.dp).background(Brush.verticalGradient(listOf(PanelRaised, Panel)), RoundedCornerShape(19.dp)).then(Modifier).padding(1.dp).background(Edge.copy(alpha = 0.65f), RoundedCornerShape(19.dp)).padding(1.dp).background(Brush.verticalGradient(listOf(PanelRaised, Panel)), RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
