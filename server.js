@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { createHash, randomBytes } from 'node:crypto';
-import { isValidAppOwnerPasswordHash, verifyAppOwnerPassword, createLoginAttemptLimiter, regenerateSessionPreservingOwnerAuth } from './lib/app-owner-auth.js';
+import { isValidAppOwnerPasswordHash, verifyAppOwnerPassword, regenerateSessionPreservingOwnerAuth } from './lib/app-owner-auth.js';
 import express from 'express';
 import session from 'express-session';
 import { RateLimiterMemory, RateLimiterPostgres } from 'rate-limiter-flexible';
@@ -161,20 +161,43 @@ function requireSameOrigin(req, res, next) {
 }
 
 const ownerPasswordHash = process.env.LEGACY_OWNER_LOGIN === 'false' ? '' : (process.env.APP_OWNER_PASSWORD_HASH || '');
-const loginLimiter = createLoginAttemptLimiter();
-const aiActionLimiter = createLoginAttemptLimiter({
-  windowMs: 60 * 1000,
-  maxAttempts: 6,
-  maxEntries: 5000
-});
-function limitAiActions(req, res, next) {
-  const key = `${req.ip || 'unknown'}:${req.session.igAccountId || 'unselected'}`;
-  const attempt = aiActionLimiter.consumeAttempt(key);
-  if (!attempt.allowed) {
-    res.set('Retry-After', String(attempt.retryAfterSeconds));
+
+// Keep the narrow AI-action budget shared across web-service instances. The
+// broader HTTP limiter protects every API request; this six-per-minute bucket
+// specifically protects expensive AI test/reply operations per IP, workspace,
+// and Instagram account.
+let aiActionRateLimiter;
+let aiActionRateLimiterReady = Promise.resolve(null);
+if (process.env.DATABASE_URL) {
+  aiActionRateLimiterReady = new Promise((resolve) => {
+    aiActionRateLimiter = new RateLimiterPostgres({
+      storeClient: getPool(),
+      points: 6,
+      duration: 60,
+      keyPrefix: 'dm_pilot_ai_action_requests',
+      tableName: 'dm_pilot_ai_action_rate_limits'
+    }, (error) => resolve(error || null));
+  });
+} else {
+  aiActionRateLimiter = new RateLimiterMemory({ points: 6, duration: 60 });
+}
+
+async function limitAiActions(req, res, next) {
+  const key = `${req.ip || 'unknown'}:${req.auth?.tenantId || 'unknown'}:${req.session.igAccountId || 'unselected'}`;
+  try {
+    const setupError = await aiActionRateLimiterReady;
+    if (setupError) throw setupError;
+    await aiActionRateLimiter.consume(key);
+    return next();
+  } catch (result) {
+    if (result instanceof Error) {
+      console.error('Shared AI-action rate limiter unavailable:', result.message);
+      return res.status(503).json({ ok: false, error: 'AI request throttling is temporarily unavailable.' });
+    }
+    const retryAfterSeconds = Math.max(1, Math.ceil(Number(result?.msBeforeNext || 0) / 1000));
+    res.set('Retry-After', String(retryAfterSeconds));
     return res.status(429).json({ ok: false, error: 'Too many AI actions. Please wait before trying again.' });
   }
-  next();
 }
 
 async function requireWorkspaceAuth(req, res, next) {
@@ -507,7 +530,6 @@ app.post('/api/owner/login', requireSameOrigin, async (req, res) => {
     return res.status(401).json({ ok: false, error: 'Incorrect owner password.' });
   }
 
-  loginLimiter.reset(req.ip || 'unknown');
   try {
     await new Promise((resolve, reject) => req.session.regenerate((error) => error ? reject(error) : resolve()));
     req.session.ownerAuthenticated = true;
