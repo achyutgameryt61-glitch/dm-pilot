@@ -72,7 +72,7 @@ Do not commit real secrets or share them in chat, screenshots, or source files.
 
 ## Staging and release runbook
 
-Before deploying the tenant draft anywhere, follow [`docs/STAGING_RELEASE_RUNBOOK.md`](docs/STAGING_RELEASE_RUNBOOK.md). It covers a separate staging service/database, exact environment requirements, migrations, email and worker validation, Android signing, and production cutover gates. Do not reuse or modify the existing single-owner Render production service during staging.
+Before deploying the tenant draft anywhere, follow [`docs/STAGING_RELEASE_RUNBOOK.md`](docs/STAGING_RELEASE_RUNBOOK.md). After configuring the separate staging service, run `npm run staging:check` before applying migrations or connecting a test Instagram account. The preflight validates the staging-only origin, HTTPS/PostgreSQL settings, keys, Meta callback, disabled legacy-owner login, and tester email delivery without printing secret values. It warns when `AI_API_KEY` is absent because the AI worker should remain off during initial setup. Do not reuse or modify the existing single-owner Render production service during staging.
 
 ## Customer-tenant architecture draft
 
