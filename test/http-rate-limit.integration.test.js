@@ -45,7 +45,7 @@ test('shared PostgreSQL HTTP limiter protects API routes and returns Retry-After
 
     const blocked = await getStatus();
     assert.equal(blocked.status, 429);
-    assert.match(blocked.headers.get('retry-after') || '', /^\\d+$/);
+    assert.match(blocked.headers.get('retry-after') || '', /^\d+$/);
     assert.deepEqual(await blocked.json(), {
       ok: false,
       error: 'Too many requests. Please wait before trying again.'
