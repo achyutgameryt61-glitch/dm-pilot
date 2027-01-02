@@ -14,7 +14,7 @@ require(
         parsedApiBaseUrl.rawQuery == null &&
         parsedApiBaseUrl.rawFragment == null
 ) { "DM_PILOT_API_BASE_URL must be an HTTPS origin only, without credentials, path, query, or fragment." }
-require(!parsedApiBaseUrl.host.equals("dm-pilot-wlb4.onrender.com", ignoreCase = true)) {
+require(!parsedApiBaseUrl.host.orEmpty().removeSuffix(".").equals("dm-pilot-wlb4.onrender.com", ignoreCase = true)) {
     "Tenant tester builds must not target the existing single-owner production service."
 }
 
