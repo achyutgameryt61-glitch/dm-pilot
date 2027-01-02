@@ -27,7 +27,7 @@ function startChild(name, args) {
     }
     console.error(`DM Pilot worker exited (code=${code}, signal=${signal || 'none'}); restarting in 5 seconds.`);
     setTimeout(() => {
-      if (!stopping && !serverExited) startChild('worker', ['scripts/worker.js']);
+      if (!stopping && !serverExited) startChild(name, args);
     }, 5000);
   });
   return child;
