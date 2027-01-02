@@ -69,7 +69,7 @@ Workers are separate processes supervised by `scripts/start-all.js`. Do not star
 5. Confirm webhook app-level `messages` subscription and account-level subscription. Verify signature rejection for invalid webhook requests and durable inbox persistence for valid test messages.
 6. Test the native app against the staging API explicitly:
    `-PDM_PILOT_API_BASE_URL=https://YOUR-STAGING-HOST`.
-   Do not rely on the Android build's current default API URL, which points to the existing single-owner Render service.
+   The Android Gradle default is intentionally non-routable (`https://configure-staging-api.invalid`) for compile-only CI builds. A runnable APK must set the verified staging origin explicitly. Do not point customer builds at the existing single-owner Render service.
 7. Test AI reply generation without sending first. Then, only with a dedicated test account, verify the final database send reservation, automation toggle, expired-token rejection, and 24-hour Instagram reply-window enforcement.
 8. Test worker interruption/restart and confirm queue lease recovery, bounded retries, idempotent email delivery, and no duplicate Instagram sends after ambiguous provider outcomes.
 9. Capture test evidence and have a second person independently review tenant isolation, auth/session handling, webhook handling, and the threat model even though CodeQL currently reports zero findings.
