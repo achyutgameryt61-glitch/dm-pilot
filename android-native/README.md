@@ -18,6 +18,20 @@ Open this directory as an Android Gradle project, or use the native Android GitH
 
 **Important deployment boundary:** the default API origin is the currently deployed single-owner Render service. It does not yet run the unmerged customer-tenant backend, so customer registration/login in this native build must not be treated as live-ready against that URL. After the tenant backend has been reviewed and deliberately deployed to a separate verified staging service, build against that exact HTTPS origin with `-PDM_PILOT_API_BASE_URL=https://your-verified-staging-host`. Do not point a customer release at the existing production URL until the matching tenant backend is deployed and end-to-end tested.
 
+## Instagram Login setup (no Facebook Page)
+
+DM Pilot uses **Instagram API with Instagram Login** (Business Login for Instagram), not Facebook Login for Business / the older Unified Login flow. A Facebook Page is not required for this API family. The connected account must be an Instagram professional account (Business or Creator), and the Meta app must have the Instagram product configured.
+
+Before the first real connection test:
+
+1. In the Meta App Dashboard, add the Instagram product and configure Business Login for Instagram. Copy the Instagram App ID and App Secret into the server environment only; never place them in the Android client.
+2. Register the exact HTTPS redirect URI `https://YOUR_STAGING_HOST/auth/meta/callback` in the Instagram Business Login settings and set `INSTAGRAM_REDIRECT_URI` to the same value.
+3. Request `instagram_business_basic` and `instagram_business_manage_messages`. Use app-role/tester accounts until the app has the required production access.
+4. Configure the Instagram Webhooks product with the HTTPS `/webhook` callback and the same private `META_VERIFY_TOKEN`. Subscribe the app to the `messages` field in the App Dashboard. DM Pilot separately attempts the Instagram account's `subscribed_apps` subscription after OAuth; verify both the app-level field and account-level subscription before assuming delivery works.
+5. Confirm Business Verification, Advanced Access and App Review requirements for the customer scope you plan to support. Meta may restrict real-user webhook delivery and messaging until these are approved.
+
+The native app deliberately hands OAuth to the web dashboard. It never stores the Instagram User token; the server encrypts it, checks its expiry, refreshes long-lived tokens before expiry, and keeps the token on the server.
+
 ## Before release
 
 - Verify the customer email sender/domain and test real registration, verification, password recovery, and logout flows.

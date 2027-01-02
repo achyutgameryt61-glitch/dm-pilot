@@ -13,7 +13,7 @@ DM Pilot is an early-stage Instagram professional-account messaging app with a n
 - Meta webhook signature verification, PostgreSQL-backed OAuth sessions, and a durable webhook-event deduplication table.
 - A durable PostgreSQL webhook inbox: verified text DMs are queued before Meta receives HTTP 200, and duplicate message IDs are ignored. Webhook batches are limited to 500 events; larger batches receive a retryable error rather than being silently truncated.
 - Inbox history is stored without an application-level record cap and is browsed through cursor-based pages, so the dashboard can load older messages in batches instead of truncating history.
-- Concurrency-safe inbox leasing, completion, crash recovery, and bounded retries with exponential backoff for AI-processing failures. Every claim carries an attempt number, and state transitions are fenced against stale workers so an expired worker cannot overwrite a newer claim. Missing or undecryptable Instagram Instagram Login credentials are marked as a terminal configuration failure and require reconnecting, rather than being pointlessly retried.
+- Concurrency-safe inbox leasing, completion, crash recovery, and bounded retries with exponential backoff for AI-processing failures. Every claim carries an attempt number, and state transitions are fenced against stale workers so an expired worker cannot overwrite a newer claim. Missing or undecryptable Instagram Login credentials are marked as a terminal configuration failure and require reconnecting, rather than being pointlessly retried.
 - An OpenAI-compatible reply generator that applies account instructions while treating incoming DMs as untrusted content; AI requests have a 20-second timeout.
 - An Instagram text Send API client using the Instagram professional account ID and Instagram-scoped recipient ID on `graph.instagram.com`, with bearer-token auth and a standard 24-hour reply-window guard.
 - Send attempts are reserved before calling Meta; ambiguous send outcomes are not automatically retried, reducing duplicate-reply risk.
@@ -25,7 +25,7 @@ DM Pilot is an early-stage Instagram professional-account messaging app with a n
 ## Requirements
 - Node.js 20+
 - PostgreSQL database
-- Meta app configured for Instagram API with Instagram Login and a Instagram User access token configuration
+- Meta app configured for Instagram API with Instagram Login and an Instagram User access token configuration
 - HTTPS callback URL registered in Meta
 
 ## Environment
