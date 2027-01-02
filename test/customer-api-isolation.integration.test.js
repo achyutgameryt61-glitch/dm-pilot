@@ -330,6 +330,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     const resendQueueDeadline = Date.now() + 5000;
     let resendQueueRows;
     while (Date.now() < resendQueueDeadline) {
+      await processNextCustomerEmailRequest({ requestKeys: customerEmailRequestKeys });
       resendQueueRows = await pool.query(
         `SELECT status, encrypted_payload FROM customer_email_outbox
           WHERE user_id = $1 ORDER BY id`,
