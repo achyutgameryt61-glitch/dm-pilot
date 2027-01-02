@@ -403,12 +403,31 @@ test('long-lived Instagram token refresh uses an exclusive lease and stores the 
     assert.equal(duplicateClaim.some(item => item.instagramUserId === instagramUserId), false,
       'an unexpired lease must prevent a duplicate refresh');
 
+    // Simulate worker A pausing beyond its lease, then worker B claiming the
+    // account. A stale completion must not overwrite worker B's newer token.
+    await getPool().query(
+      "UPDATE instagram_accounts SET token_refresh_lease_expires_at = NOW() - INTERVAL '1 second', token_refresh_next_attempt_at = NOW() WHERE id = $1",
+      [account.id]
+    );
+    const replacementClaims = await claimInstagramTokensForRefresh({ limit: 100 });
+    const replacement = replacementClaims.find(item => item.instagramUserId === instagramUserId);
+    assert.ok(replacement, 'a second worker should claim an expired refresh lease');
+    assert.notEqual(replacement.leaseExpiresAt.getTime(), claim.leaseExpiresAt.getTime());
+
     const newExpiry = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000);
     assert.equal(await completeInstagramTokenRefresh({
       accountId: claim.id,
       tenantId: claim.tenantId,
+      accessToken: 'stale-worker-token',
+      tokenExpiresAt: newExpiry,
+      leaseExpiresAt: claim.leaseExpiresAt
+    }), false, 'a stale worker must not complete after another worker owns the lease');
+    assert.equal(await completeInstagramTokenRefresh({
+      accountId: replacement.id,
+      tenantId: replacement.tenantId,
       accessToken: 'refreshed-long-lived-token',
-      tokenExpiresAt: newExpiry
+      tokenExpiresAt: newExpiry,
+      leaseExpiresAt: replacement.leaseExpiresAt
     }), true);
 
     const restored = await getInstagramAccount(instagramUserId);

@@ -51,7 +51,8 @@ async function refreshDueInstagramTokens() {
         accountId: account.id,
         tenantId: account.tenantId,
         accessToken: refreshed.accessToken,
-        tokenExpiresAt: expiresAt
+        tokenExpiresAt: expiresAt,
+        leaseExpiresAt: account.leaseExpiresAt
       });
       if (!saved) throw new Error('Instagram token refresh lease was lost before the new token could be stored.');
       console.info('Instagram access token refreshed:', JSON.stringify({
@@ -59,7 +60,11 @@ async function refreshDueInstagramTokens() {
         expiresAt: expiresAt.toISOString()
       }));
     } catch (error) {
-      await releaseInstagramTokenRefresh({ accountId: account.id, tenantId: account.tenantId }).catch(() => {});
+      await releaseInstagramTokenRefresh({
+        accountId: account.id,
+        tenantId: account.tenantId,
+        leaseExpiresAt: account.leaseExpiresAt
+      }).catch(() => {});
       console.error('Instagram access token refresh failed; the account will be retried or may require reconnecting:', JSON.stringify({
         accountId: account.instagramUserId,
         providerCode: error?.metaType || null,
