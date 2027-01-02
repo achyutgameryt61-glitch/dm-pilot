@@ -2,9 +2,9 @@ name: DM Pilot Security Analysis
 
 on:
   push:
-    branches: ["core/**"]
+    branches: ["core/**", "security/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "core/**"]
     types: [opened, reopened, synchronize]
   workflow_dispatch:
 
