@@ -5,7 +5,18 @@ plugins {
 }
 // Fail closed in CI and local builds: a runnable tester APK must name its verified staging API explicitly.
 val apiBaseUrl = providers.gradleProperty("DM_PILOT_API_BASE_URL").orElse("https://configure-staging-api.invalid").get()
-require(apiBaseUrl.startsWith("https://")) { "DM_PILOT_API_BASE_URL must use HTTPS." }
+val parsedApiBaseUrl = java.net.URI(apiBaseUrl)
+require(
+    parsedApiBaseUrl.scheme == "https" &&
+        !parsedApiBaseUrl.host.isNullOrBlank() &&
+        parsedApiBaseUrl.rawUserInfo == null &&
+        parsedApiBaseUrl.rawPath.isNullOrEmpty() &&
+        parsedApiBaseUrl.rawQuery == null &&
+        parsedApiBaseUrl.rawFragment == null
+) { "DM_PILOT_API_BASE_URL must be an HTTPS origin only, without credentials, path, query, or fragment." }
+require(!parsedApiBaseUrl.host.equals("dm-pilot-wlb4.onrender.com", ignoreCase = true)) {
+    "Tenant tester builds must not target the existing single-owner production service."
+}
 
 // Release signing is optional for CI compile checks, but all four values must
 // be supplied together before a signed Release APK can be produced.
