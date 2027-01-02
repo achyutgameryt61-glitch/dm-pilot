@@ -21,11 +21,11 @@
 
 ## Automated checks observed
 
-- On final development commit `88d0c2e3b0d6c8367f9b0ed21bf9f2ac829e305a`, both backend workflows passed **147 tests each: 147 passed, zero failed, zero skipped**. All 17 migrations applied successfully to clean CI PostgreSQL databases.
+- On final development commit `d8939efe0aabd6ae0e0ab67210a2718cec66a87e`, both backend workflows passed **149 tests each: 149 passed, zero failed, zero skipped**. All 19 migrations applied successfully to clean CI PostgreSQL databases, including UUID-fenced long-lived Instagram token refresh leases.
 - The production dependency audit reported **zero vulnerabilities**; both backend workflows use the committed npm lockfile through `npm ci`.
 - Gitleaks v3 full-history scanning completed successfully and reported **no leaks**.
 - Both push and pull-request CodeQL analyses completed successfully with **zero findings**. The session-bound synchronizer CSRF token middleware cleared the previous `js/missing-token-validation` alert without a suppression.
-- Android CI on the same final commit passed unit tests, lint, Debug APK assembly, Release compilation, and test-artifact upload. The Release variant remains unsigned because no app-owner signing keystore is configured; the uploaded Debug artifact is test-only and is not a customer release.
+- Android CI on the final Android documentation commit `c5baa5e` passed its final source/test cycle only once GitHub confirms the run; the run on the newer profile-identity commit `d8939efe` is still in progress. The Android app source has not changed in that profile-identity commit. The Release variant remains unsigned because no app-owner signing keystore is configured; Debug artifacts are test-only and are not customer releases.
 
 These are point-in-time CI results. Re-run all checks against the exact final release commit before distribution. A zero-finding CodeQL scan is not a substitute for an independent security assessment. See [the staging and release runbook](docs/STAGING_RELEASE_RUNBOOK.md) for deployment sequencing and external release gates.
 
