@@ -42,6 +42,24 @@ jobs:
           keystore="$RUNNER_TEMP/dm-pilot-release.jks"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
           echo "DM_PILOT_RELEASE_STORE_FILE=$keystore" >> "$GITHUB_ENV"
+      - name: Verify tenant builds reject the existing production origin
+        working-directory: android-native
+        shell: bash
+        run: |
+          set +e
+          output="$(gradle --no-daemon --console=plain -PDM_PILOT_API_BASE_URL=https://dm-pilot-wlb4.onrender.com tasks 2>&1)"
+          status=$?
+          set -e
+          if [[ "$status" -eq 0 ]]; then
+            echo "The tenant Android build unexpectedly accepted the live single-owner production origin."
+            exit 1
+          fi
+          if ! grep -Fq "Tenant tester builds must not target the existing single-owner production service." <<< "$output"; then
+            printf '%s\\n' "$output"
+            echo "Gradle failed, but not for the expected production-origin safety guard."
+            exit 1
+          fi
+          echo "Confirmed: the tenant Android build rejects the live production origin."
       - name: Test, lint, and build debug and release variants
         working-directory: android-native
         env:
