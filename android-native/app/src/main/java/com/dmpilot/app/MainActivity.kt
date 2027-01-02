@@ -53,6 +53,7 @@ private fun PilotApp(api: DmPilotApi) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var authMode by remember { mutableStateOf("customer") }
+    var ownerLoginAvailable by remember { mutableStateOf(true) }
     var loggedIn by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -65,6 +66,16 @@ private fun PilotApp(api: DmPilotApi) {
     var analytics by remember { mutableStateOf<AnalyticsSummary?>(null) }
     var instructions by remember { mutableStateOf("") }
     var automation by remember { mutableStateOf<AutomationSummary?>(null) }
+
+    LaunchedEffect(api) {
+        try {
+            val available = api.ownerLoginAvailable()
+            ownerLoginAvailable = available
+            if (!available && authMode == "owner") authMode = "customer"
+        } catch (_: Exception) {
+            // Keep the owner-login fallback visible if capability detection is unavailable.
+        }
+    }
 
     suspend fun refresh() = refreshMutex.withLock {
         loading = true
@@ -128,6 +139,7 @@ private fun PilotApp(api: DmPilotApi) {
             password = password,
             onPassword = { password = it },
             mode = authMode,
+            showOwnerLogin = ownerLoginAvailable,
             onMode = { authMode = it; error = null; password = "" },
             loading = loading,
             error = error
@@ -272,6 +284,7 @@ private fun LoginScreen(
     password: String,
     onPassword: (String) -> Unit,
     mode: String,
+    showOwnerLogin: Boolean,
     onMode: (String) -> Unit,
     loading: Boolean,
     error: String?,
@@ -346,8 +359,10 @@ private fun LoginScreen(
                 Text(if(registerMode || resetMode) "Back to sign in" else "Create a customer account")
             }
         }
-        TextButton(onClick = { onMode(if(ownerMode) "customer" else "owner") }, modifier = Modifier.fillMaxWidth()) {
-            Text(if(ownerMode) "Back to customer sign-in" else "Existing installation owner? Use owner login")
+        if (showOwnerLogin) {
+            TextButton(onClick = { onMode(if(ownerMode) "customer" else "owner") }, modifier = Modifier.fillMaxWidth()) {
+                Text(if(ownerMode) "Back to customer sign-in" else "Existing installation owner? Use owner login")
+            }
         }
         Text("Use your DM Pilot login. Never enter your Instagram password here.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
     }
