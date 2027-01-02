@@ -86,7 +86,7 @@ test('shared PostgreSQL HTTP limiter protects API and OAuth routes and returns R
     assert.equal(login.status, 200);
     const loginBody = await login.json();
     assert.equal(loginBody.authenticated, true);
-    const cookieMatch = login.headers.get('set-cookie')?.match(/dm_pilot\\.sid=([^;]+)/);
+    const cookieMatch = login.headers.get('set-cookie')?.match(/dm_pilot\.sid=([^;]+)/);
     assert.ok(cookieMatch, 'customer login should establish a session cookie');
     customerCookie = `dm_pilot.sid=${cookieMatch[1]}`;
 
@@ -101,7 +101,7 @@ test('shared PostgreSQL HTTP limiter protects API and OAuth routes and returns R
       method: 'POST', ip: customerIp, cookie: customerCookie, body: {}
     });
     assert.equal(throttledAiTest.status, 429);
-    assert.match(throttledAiTest.headers.get('retry-after') || '', /^\\d+$/);
+    assert.match(throttledAiTest.headers.get('retry-after') || '', /^\d+$/);
     assert.deepEqual(await throttledAiTest.json(), {
       ok: false,
       error: 'Too many AI actions. Please wait before trying again.'
