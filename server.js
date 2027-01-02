@@ -15,7 +15,7 @@ import { buildAutomationReadiness } from './lib/automation-readiness.js';
 import { applySecurityHeaders } from './lib/security-headers.js';
 import { checkDatabaseReadiness } from './lib/runtime-health.js';
 import { isValidInboxCursor, buildInboxPage } from './lib/inbox-pagination.js';
-import { buildUnifiedLoginUrl, exchangeUnifiedLoginCode, listAssignedInstagramAccounts } from './lib/meta-unified-login.js';
+import { buildInstagramLoginUrl, exchangeInstagramAuthorizationCode, exchangeShortLivedInstagramToken, getInstagramAccountProfile } from './lib/meta-unified-login.js';
 import { generateInstagramReply } from './lib/ai-reply.js';
 import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from './lib/instagram-send.js';
 import { subscribeInstagramAccountToMessages } from './lib/meta-webhooks.js';
@@ -30,7 +30,7 @@ const app = express();
 const port = process.env.PORT || 3000;
 // HTTPS app origins are treated as production even if the host omits NODE_ENV.
 const isProduction = process.env.NODE_ENV === 'production' || /^https:\/\//i.test(process.env.APP_ORIGIN || '');
-validateMetaGraphVersion(process.env.META_GRAPH_VERSION || 'v27.0');
+validateMetaGraphVersion(process.env.INSTAGRAM_GRAPH_VERSION || 'v27.0');
 
 if (isProduction && !process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL must be set in production; in-memory sessions and storage are not production-safe.');
@@ -41,8 +41,8 @@ if (isProduction && Buffer.byteLength(process.env.SESSION_SECRET || '', 'utf8') 
 if (isProduction && !isValidAppOrigin(process.env.APP_ORIGIN, { requireHttps: true })) {
   throw new Error('APP_ORIGIN must be a valid HTTPS origin in production.');
 }
-if (isProduction && !isValidMetaRedirectUri(process.env.META_REDIRECT_URI, process.env.APP_ORIGIN)) {
-  throw new Error('META_REDIRECT_URI must exactly match APP_ORIGIN/auth/meta/callback in production.');
+if (isProduction && !isValidMetaRedirectUri(process.env.INSTAGRAM_REDIRECT_URI, process.env.APP_ORIGIN)) {
+  throw new Error('INSTAGRAM_REDIRECT_URI must exactly match APP_ORIGIN/auth/meta/callback in production.');
 }
 if (isProduction && !/^[a-f0-9]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || '')) {
   throw new Error('TOKEN_ENCRYPTION_KEY must be a 64-character hexadecimal key in production.');
@@ -148,15 +148,15 @@ app.use('/api', limitHttpRequests);
 app.use('/auth', limitHttpRequests);
 
 const required = [
-  'META_APP_ID', 'META_APP_SECRET', 'META_CONFIG_ID',
-  'META_REDIRECT_URI', 'META_VERIFY_TOKEN', 'APP_ORIGIN',
+  'INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET',
+  'INSTAGRAM_REDIRECT_URI', 'META_VERIFY_TOKEN', 'APP_ORIGIN',
   'DATABASE_URL', 'TOKEN_ENCRYPTION_KEY'
 ];
 function configMissing() {
   return required.filter((key) => !process.env[key]);
 }
 function validWebhookSignature(req) {
-  return verifyMetaSignature(req.rawBody, req.get('x-hub-signature-256'), process.env.META_APP_SECRET);
+  return verifyMetaSignature(req.rawBody, req.get('x-hub-signature-256'), process.env.INSTAGRAM_APP_SECRET);
 }
 function requireSameOrigin(req, res, next) {
   const expectedOrigin = process.env.APP_ORIGIN;
@@ -619,10 +619,9 @@ app.get('/auth/meta', limitHttpRequests, requireSameOrigin, async (req, res) => 
   }
   const state = randomBytes(32).toString('hex');
   req.session.oauthState = state;
-  const url = buildUnifiedLoginUrl({
-    appId: process.env.META_APP_ID,
-    configId: process.env.META_CONFIG_ID,
-    redirectUri: process.env.META_REDIRECT_URI,
+  const url = buildInstagramLoginUrl({
+    appId: process.env.INSTAGRAM_APP_ID,
+    redirectUri: process.env.INSTAGRAM_REDIRECT_URI,
     state
   });
   try {
@@ -659,36 +658,37 @@ app.get('/auth/meta/callback', limitHttpRequests, async (req, res) => {
 
     await regenerateSessionPreservingOwnerAuth(req);
 
-    const token = await exchangeUnifiedLoginCode({
+    const shortLivedToken = await exchangeInstagramAuthorizationCode({
       code: authorizationCode,
-      appId: process.env.META_APP_ID,
-      appSecret: process.env.META_APP_SECRET,
-      redirectUri: process.env.META_REDIRECT_URI
+      appId: process.env.INSTAGRAM_APP_ID,
+      appSecret: process.env.INSTAGRAM_APP_SECRET,
+      redirectUri: process.env.INSTAGRAM_REDIRECT_URI
     });
-    const accounts = await listAssignedInstagramAccounts(token.accessToken);
-    if (!accounts.length) {
-      return res.status(400).send('Unified Login succeeded, but no Instagram professional accounts were shared with this app. Check that the Instagram account is an asset of the selected business portfolio and is included in the configuration.');
+    const token = await exchangeShortLivedInstagramToken({
+      accessToken: shortLivedToken.accessToken,
+      appSecret: process.env.INSTAGRAM_APP_SECRET
+    });
+    const account = await getInstagramAccountProfile(token.accessToken);
+    if (shortLivedToken.userId !== account.id) {
+      throw new Error('Instagram profile identity did not match the OAuth token identity.');
     }
 
-    const expiresAt = token.expiresIn === null ? null : new Date(Date.now() + token.expiresIn * 1000);
-    const connectedAccounts = [];
-    for (const account of accounts) {
-      let webhookSubscribed = false;
-      try {
-        await subscribeInstagramAccountToMessages(account.id, token.accessToken);
-        webhookSubscribed = true;
-      } catch (webhookError) {
-        console.warn('Instagram account messaging webhook subscription failed:', webhookError.metaType || 'permission/configuration');
-      }
-      await saveTenantInstagramAccount({
-        tenantId: req.auth.tenantId,
-        instagramUserId: account.id,
-        username: account.username,
-        accessToken: token.accessToken,
-        tokenExpiresAt: expiresAt
-      });
-      connectedAccounts.push({ ...account, webhookSubscribed });
+    const expiresAt = new Date(Date.now() + token.expiresIn * 1000);
+    let webhookSubscribed = false;
+    try {
+      await subscribeInstagramAccountToMessages(account.id, token.accessToken);
+      webhookSubscribed = true;
+    } catch (webhookError) {
+      console.warn('Instagram account messaging webhook subscription failed:', webhookError.metaType || 'permission/configuration');
     }
+    await saveTenantInstagramAccount({
+      tenantId: req.auth.tenantId,
+      instagramUserId: account.id,
+      username: account.username,
+      accessToken: token.accessToken,
+      tokenExpiresAt: expiresAt
+    });
+    const connectedAccounts = [{ ...account, webhookSubscribed }];
 
     req.session.igAccounts = connectedAccounts;
     if (connectedAccounts.length === 1) {
