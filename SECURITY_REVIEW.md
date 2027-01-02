@@ -15,7 +15,7 @@
 - Message sending checks the Instagram reply window, automation state, active workspace/account, and final send reservation before contacting Meta. Known expired Instagram credentials are rejected on worker and manual send paths. Ambiguous sends are not blindly retried.
 - Browser responses include anti-framing, MIME-sniffing, referrer, permissions, HSTS-in-production, and Content Security Policy headers.
 - Dashboard scripts and styles are external files so the policy can disallow inline scripts and styles.
-- Expensive AI test/reply endpoints have per-process rate limits. Customer registration, login, email verification, resend, and password-reset flows use database-backed HMAC-keyed rate-limit records.
+- Every `/api` and `/auth` request now passes through a shared PostgreSQL-backed per-IP budget (240 requests per minute by default), including customer endpoints and Meta OAuth. Customer registration, login, email verification, resend, password-reset, and owner-login flows retain their narrower database-backed HMAC-keyed limits. Expensive AI test/reply actions also retain a narrower action limit.
 - CI includes production dependency auditing, CodeQL JavaScript analysis, and full-history Gitleaks scanning.
 
 ## Automated checks observed
@@ -30,7 +30,7 @@ These checks are point-in-time results. Re-run them against the exact release co
 ## Remaining risks and release requirements
 
 1. **No independent penetration test has been performed.** Do not market DM Pilot as penetration-tested or “airtight” until an independent assessment is completed.
-2. **AI-action rate limiting is process-local.** Customer authentication flows use database-backed rate limits, but the AI test/reply limiter is still in process memory. A multi-instance hosted product needs a shared AI-action limiter (for example, PostgreSQL or Redis) and broader API abuse controls.
+2. **AI-action-specific rate limiting is still process-local.** The broad `/api` and `/auth` request budget is shared through PostgreSQL, and customer authentication has additional database-backed limits, but the narrower AI test/reply action limiter remains in process memory. Before multi-instance operation, move that action-specific limiter to a shared store and validate thresholds under realistic traffic.
 3. **Production and draft capabilities differ.** The deployed core remains a single-owner installation. The unmerged `security/tenant-account-isolation` draft adds separate customer logins and tenant-scoped workspaces, but it is not deployed, independently audited, or approved for public customer onboarding. Do not treat the live single-owner service as a shared multi-customer installation.
 4. **No committed dependency lockfile was present during this review.** CI audits the versions resolved at run time, but a release should commit and audit a reproducible lockfile.
 5. **Production secrets were not inspected.** Before release, verify the actual Render values meet the requirements without sharing their values: SESSION_SECRET at least 32 random bytes; unique 32-byte TOKEN_ENCRYPTION_KEY; valid APP_OWNER_PASSWORD_HASH when `LEGACY_OWNER_LOGIN=true`; Meta and AI secrets kept server-side; PostgreSQL TLS verification enabled.
