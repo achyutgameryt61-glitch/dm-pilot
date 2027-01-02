@@ -80,8 +80,9 @@ test('every browser mutation route has explicit CSRF protection and OAuth callba
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../server.js', import.meta.url), 'utf8');
 
+  const mutationRoutes = [...source.matchAll(
     /app\.(?:post|put|patch|delete)\(['"]([^'"]+)['"],([^\n]*)/g
-    /app\\.(?:post|put|patch|delete)\\(['"]([^'"]+)['"],([^\\n]*)/g
+  )];
   )];
   assert.ok(mutationRoutes.length >= 15, 'expected all application mutation routes to be covered');
 
@@ -93,7 +94,7 @@ test('every browser mutation route has explicit CSRF protection and OAuth callba
     }
   }
 
-  assert.match(source, /cookie:\\s*\\{[\\s\\S]*?httpOnly:\\s*true[\\s\\S]*?sameSite:\\s*'lax'[\\s\\S]*?secure:\\s*isProduction/);
+  assert.match(source, /cookie:\s*\{[\s\S]*?httpOnly:\s*true[\s\S]*?sameSite:\s*'lax'[\s\S]*?secure:\s*isProduction/);
   assert.match(source, /app\.get\('\/auth\/meta', limitHttpRequests, requireSameOrigin/);
 
   const callbackStart = source.indexOf("app.get('/auth/meta/callback'");
