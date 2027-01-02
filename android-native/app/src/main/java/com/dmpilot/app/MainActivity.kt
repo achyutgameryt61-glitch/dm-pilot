@@ -391,7 +391,7 @@ private fun HomeScreen(
             when {
                 loading && status == null -> "Checking Instagram connection…"
                 status == null -> "Connection status is unavailable. Check your connection and tap Refresh."
-                status.connected -> "Instagram account connected"
+                status?.connected == true -> "Instagram account connected"
                 accounts.isNotEmpty() -> "Choose an Instagram account for this app session."
                 else -> "No Instagram account is connected to this workspace."
             },
