@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { spawn } from 'node:child_process';
-import { getMissingWorkerEnvironment } from '../lib/worker-config.js';
+import { getMissingEmailWorkerEnvironment, getMissingWorkerEnvironment } from '../lib/worker-config.js';
 
 const children = new Map();
 let stopping = false;
@@ -68,4 +68,12 @@ if (workerMissing.length) {
 } else {
   console.log('Starting DM Pilot background worker.');
   startChild('worker', ['scripts/worker.js']);
+}
+
+const emailWorkerMissing = getMissingEmailWorkerEnvironment(process.env);
+if (emailWorkerMissing.length) {
+  console.warn(`DM Pilot customer email outbox worker not started; missing configuration: ${emailWorkerMissing.join(', ')}.`);
+} else {
+  console.log('Starting DM Pilot customer email outbox worker.');
+  startChild('email-worker', ['scripts/email-worker.js']);
 }
