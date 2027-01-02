@@ -49,7 +49,7 @@ jobs:
             jq -r '
               .runs[] as $run
               | $run.results[]
-              | "- Rule: `\(.ruleId)` — severity: `\(.properties["security-severity"] // .level // "unknown")` — location: `\(.locations[0].physicalLocation.artifactLocation.uri // "unknown"):\(.locations[0].physicalLocation.region.startLine // 0)` — \((.message.text // .message.markdown // "No message") | gsub("[\r\n]+"; " "))"
+              | "- Rule: `\(.ruleId)` — severity: `\(.properties["security-severity"] // .level // "unknown")` — location: `\(.locations[0].physicalLocation.artifactLocation.uri // "unknown"):\(.locations[0].physicalLocation.region.startLine // 0)` — suppressions: `\((.suppressions // []) | map(.kind) | join(","))` — \((.message.text // .message.markdown // "No message") | gsub("[\r\n]+"; " "))"
             ' "$SARIF"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
