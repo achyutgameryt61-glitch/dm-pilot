@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 const enabled = Boolean(process.env.DM_PILOT_TEST_DATABASE_URL);
 
@@ -95,7 +95,9 @@ test('customer email outbox encrypts payloads, retries transient failures and re
     );
     assert.equal(providerCalls.length, 1);
     assert.equal(providerCalls[0].url, 'https://api.resend.com/emails');
-    assert.ok(providerCalls[0].idempotencyKey.startsWith('dm-pilot/dm-pilot.example.test/verify_email/'));
+    const environmentKey = createHash('sha256').update(new URL(process.env.APP_ORIGIN).host.toLowerCase()).digest('hex').slice(0, 16);
+    assert.ok(providerCalls[0].idempotencyKey.startsWith(`dm-pilot/${environmentKey}/verify_email/`));
+    assert.ok(providerCalls[0].idempotencyKey.length <= 256);
     assert.match(providerCalls[0].body.text, /#verify=/);
 
     const afterFailure = await pool.query(
