@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { getPool, enqueueIncomingInstagramMessage, claimNextWebhookMessage, completeWebhookMessage, closePool } from '../lib/account-store.js';
+import { getPool, enqueueIncomingInstagramMessage, claimNextWebhookMessage, markWebhookMessageSending, completeWebhookMessage, closePool } from '../lib/account-store.js';
 import {
   listTenantInstagramAccounts,
   getTenantInstagramAccount,
@@ -193,4 +193,67 @@ test('tenant-scoped storage refuses missing or malformed tenant context', async 
   await assert.rejects(listTenantInstagramAccounts(undefined), /Authenticated tenant context/);
   await assert.rejects(listTenantInstagramAccounts('not-a-tenant'), /Authenticated tenant context/);
   await assert.rejects(getTenantAccountSettings(1, null), /Authenticated tenant context/);
+});
+
+
+test('expired Instagram credentials block both worker and manual reply reservations', {
+  skip: !enabled && 'Set DM_PILOT_TEST_DATABASE_URL to run tenant isolation integration tests.'
+}, async () => {
+  const pool = getPool();
+  const suffix = randomUUID();
+  let tenantId;
+  let account;
+  try {
+    tenantId = (await pool.query(
+      "INSERT INTO tenants (name) VALUES ($1) RETURNING id",
+      ['Expired token workspace ' + suffix]
+    )).rows[0].id;
+    account = await saveTenantInstagramAccount({
+      tenantId: String(tenantId),
+      instagramUserId: 'expired-token-' + suffix,
+      username: 'expired_token_test',
+      accessToken: 'expired-test-token',
+      tokenExpiresAt: new Date(Date.now() - 60_000)
+    });
+    await saveTenantAccountSettings(account.id, String(tenantId), {
+      replyInstructions: 'Reply politely.',
+      automationEnabled: true
+    });
+    const event = {
+      eventKey: 'expired-token-event:' + suffix,
+      instagramAccountId: 'expired-token-' + suffix,
+      senderId: 'expired-token-sender',
+      text: 'This message must not be sent with expired credentials.',
+      timestamp: Date.now()
+    };
+    assert.equal((await enqueueIncomingInstagramMessage(event)).status, 'queued');
+    const inbox = await pool.query(
+      'SELECT id FROM webhook_inbox WHERE event_key = $1',
+      [event.eventKey]
+    );
+    assert.equal(inbox.rowCount, 1);
+    const inboxId = inbox.rows[0].id;
+    await pool.query(
+      "UPDATE webhook_inbox SET status = 'processing', attempts = 1, claimed_at = NOW() WHERE id = $1",
+      [inboxId]
+    );
+    assert.equal(
+      await markWebhookMessageSending(inboxId, 1),
+      false,
+      'worker final send reservation must reject an expired Instagram token'
+    );
+    assert.equal(
+      await completeWebhookMessage(inboxId, { expectedAttempt: 1 }),
+      true
+    );
+    assert.equal(
+      await reserveTenantTestReply(String(inboxId), account.id, String(tenantId)),
+      null,
+      'manual one-time reply reservation must reject an expired Instagram token'
+    );
+  } finally {
+    if (account) await pool.query('DELETE FROM instagram_accounts WHERE id = $1', [account.id]);
+    if (tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [tenantId]);
+    await closePool();
+  }
 });
