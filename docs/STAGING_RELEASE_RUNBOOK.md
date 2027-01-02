@@ -62,7 +62,7 @@ Workers are separate processes supervised by `scripts/start-all.js`. Do not star
 
 ## Staging validation sequence
 
-1. Confirm migrations 001–018 applied successfully and the service is using the staging database.
+1. Confirm migrations 001–019 applied successfully and the service is using the staging database.
 2. Confirm health and readiness endpoints, session persistence across restart, HTTPS cookies, and that no startup configuration warning is being mistaken for readiness.
 3. Test customer registration with a verified sender, email verification, login, logout, verification resend, password-reset request, one-time reset completion, and session invalidation.
 4. Create two disposable customer users. Connect a separate test Instagram professional account to each workspace if Meta test access permits. Verify each user sees only their own accounts, inbox, analytics, settings, instructions, and automation state. Try cross-tenant ID guessing and confirm no data leaks.
@@ -86,12 +86,12 @@ Workers are separate processes supervised by `scripts/start-all.js`. Do not star
 Do not merge PR #6, change the Render production service, run production migrations, turn on live automation, or publish an APK until all of the following are complete:
 
 - Staging validation above passes and is reviewed.
-- A production database backup has been created and a restore has been rehearsed. Understand the impact of migrations 010–017 before applying them to any existing database; do not assume a code rollback automatically reverses schema/data changes.
+- A production database backup has been created and a restore has been rehearsed. Understand the impact of migrations 010–019 before applying them to any existing database; do not assume a code rollback automatically reverses schema/data changes.
 - Production `TOKEN_ENCRYPTION_KEY` is securely backed up and a documented recovery/rotation plan exists. Pending encrypted request/outbox rows must be drained or handled before key rotation.
 - Real Resend sender-domain delivery and worker recovery have passed.
 - Production Meta app permissions, webhook configuration, Business Verification, App Review, and any required Advanced Access are confirmed for the intended customer scope.
 - A stable owner-controlled Android signing key is configured and backed up.
-- The remaining CodeQL warning at the Express session middleware has been manually reviewed; do not mark it harmless merely because the workflow passed.
+- Both push and pull-request CodeQL analyses report zero findings after the session-bound synchronizer-token CSRF fix. Still complete an independent security assessment before public customer onboarding; a zero-finding static scan is not a certification.
 - An independent security review and the applicable legal/privacy review are completed for external customer onboarding.
 - The app owner explicitly approves the exact merge, deployment, migration, automation, and release steps.
 

@@ -21,11 +21,13 @@
 
 ## Automated checks observed
 
-- On final development commit `d8939efe0aabd6ae0e0ab67210a2718cec66a87e`, both backend workflows passed **149 tests each: 149 passed, zero failed, zero skipped**. All 19 migrations applied successfully to clean CI PostgreSQL databases, including UUID-fenced long-lived Instagram token refresh leases.
+- On verified application revision `42f693a7ecb091be77e4abf9ab0382e6ce7d8e67`, both backend workflows passed **149 tests each: 149 passed, zero failed, zero skipped**. All 19 migrations applied successfully to clean CI PostgreSQL databases, including the UUID-fenced Instagram token-refresh lease migrations.
 - The production dependency audit reported **zero vulnerabilities**; both backend workflows use the committed npm lockfile through `npm ci`.
-- Gitleaks v3 full-history scanning completed successfully and reported **no leaks**.
-- Both push and pull-request CodeQL analyses completed successfully with **zero findings**. The session-bound synchronizer CSRF token middleware cleared the previous `js/missing-token-validation` alert without a suppression.
-- Android CI on the final Android documentation commit `c5baa5e` passed its final source/test cycle only once GitHub confirms the run; the run on the newer profile-identity commit `d8939efe` is still in progress. The Android app source has not changed in that profile-identity commit. The Release variant remains unsigned because no app-owner signing keystore is configured; Debug artifacts are test-only and are not customer releases.
+- Android unit tests, lint, Debug build, and Release compilation all passed. The Release output is an unsigned compile check because no app-owner signing keystore is configured; the Debug APK artifact is test-only.
+- Gitleaks v3 full-history push and pull-request scans completed successfully and reported **no leaks**.
+- Both push and pull-request CodeQL analyses completed successfully with **zero findings**. The previous `js/missing-token-validation` CSRF finding was addressed by global session-bound synchronizer tokens; no suppression is used.
+
+These are point-in-time CI results. Re-run all checks against the exact final release commit before distribution. A zero-finding CodeQL scan is not a substitute for independent security assessment. See [the staging and release runbook](docs/STAGING_RELEASE_RUNBOOK.md) for deployment sequencing and external release gates.
 
 These are point-in-time CI results. Re-run all checks against the exact final release commit before distribution. A zero-finding CodeQL scan is not a substitute for an independent security assessment. See [the staging and release runbook](docs/STAGING_RELEASE_RUNBOOK.md) for deployment sequencing and external release gates.
 

@@ -91,7 +91,7 @@ async function processOne() {
     return true;
   }
   if (!item.account.accessToken) {
-    await failWebhookMessageProcessing(item.id, item.attempts, new Error('Instagram Unified Login access token is missing; reconnect the Instagram account.'));
+    await failWebhookMessageProcessing(item.id, item.attempts, new Error('Instagram User access token is missing; reconnect the Instagram account.'));
     console.error('DM skipped because Instagram credentials are missing; reconnect is required.');
     return true;
   }
