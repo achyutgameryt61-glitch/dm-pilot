@@ -36,7 +36,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          SARIF="$GITHUB_WORKSPACE/results/javascript.sarif"
+          SARIF="$GITHUB_WORKSPACE/../results/javascript.sarif"
           if [[ ! -s "$SARIF" ]]; then
             echo "CodeQL SARIF file not found at the expected path; checking runner temp files." >> "$GITHUB_STEP_SUMMARY"
             find "$RUNNER_TEMP" -type f -name '*.sarif' -print >> "$GITHUB_STEP_SUMMARY" || true
