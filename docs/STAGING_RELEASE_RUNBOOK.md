@@ -10,6 +10,19 @@
 - Use disposable staging customer accounts and a dedicated Instagram professional test account. Do not connect a personal or customer production account during initial validation.
 - Keep automation disabled while configuring and validating authentication, storage, webhooks, and email.
 
+## Current Render workspace snapshot (read-only, 2027-01-02)
+
+The connected Render workspace was inspected without changing any resources:
+
+- Its existing `dm-pilot` web service is on the Free plan, in Singapore, and tracks `core/webhook-security-hardening` with auto-deploy on commit. Its build command is `npm install && npm run db:migrate`; its start command is `npm start`. This is the old single-owner service, not the tenant branch.
+- The workspace lists one available `dm-pilot-db` PostgreSQL instance on the Free plan in Singapore. Render reports its expiry as **2027-01-30**. Its current IP allow-list includes `0.0.0.0/0`, which should be reviewed and narrowed where the connection architecture permits.
+- Render documents that only one Free PostgreSQL database can be active per workspace; Free databases have 1 GB storage, expire 30 days after creation, do not include backups, and have a 14-day upgrade grace period after expiry before deletion. The database currently listed in this workspace is therefore not a durable long-term production datastore. See [Render Free instance limits](https://render.com/docs/free) and [Render Free PostgreSQL details](https://render.com/hosting/postgresql).
+- Free Render web services spin down after 15 minutes without inbound traffic and have an ephemeral local filesystem; keep PostgreSQL for persistent data and plan around cold starts. See [Render Free instance limits](https://render.com/docs/free).
+- No tenant-enabled staging service or separate staging database was created. The existing service and database were not modified.
+
+**Low-cost staging database options:** a second Free Render PostgreSQL instance cannot be added to this same workspace while its current Free database remains active. Options to evaluate are (a) upgrade/create a dedicated paid Render staging Postgres, (b) use a separately authorized Render workspace if available, or (c) use a separate free PostgreSQL provider for staging only. For example, Neon currently documents a $0 Free plan with 1 GB per project, 100 compute-hours/project/month and 5 GB egress; compute scales to zero after inactivity, so it is suitable for temporary CI/staging but not an uptime-backed production database. Supabase Free currently offers 500 MB per project and can pause projects after one week of low activity. Compare the limitations before choosing: [Neon plans](https://neon.com/docs/introduction/plans), [Supabase Free Postgres](https://supabase.com/kb/faqs/platform/free-postgres-for-side-projects). No external database has been created or connected.
+
+
 ## Staging service setup
 
 1. Create a new PostgreSQL database reserved for DM Pilot staging. Record its connection URL privately. Do not copy production customer data or Meta access tokens into staging.
@@ -60,7 +73,7 @@ Workers are separate processes supervised by `scripts/start-all.js`. Do not star
    Do not rely on the Android build's current default API URL, which points to the existing single-owner Render service.
 7. Test AI reply generation without sending first. Then, only with a dedicated test account, verify the final database send reservation, automation toggle, expired-token rejection, and 24-hour Instagram reply-window enforcement.
 8. Test worker interruption/restart and confirm queue lease recovery, bounded retries, idempotent email delivery, and no duplicate Instagram sends after ambiguous provider outcomes.
-9. Capture test evidence and have a second person review tenant isolation, auth/session handling, webhook handling, and the remaining CodeQL CSRF-related alert.
+9. Capture test evidence and have a second person independently review tenant isolation, auth/session handling, webhook handling, and the threat model even though CodeQL currently reports zero findings.
 
 ## Android signing and device release checks
 

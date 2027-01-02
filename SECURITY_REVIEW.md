@@ -21,11 +21,11 @@
 
 ## Automated checks observed
 
-- On development commit `355015bb4b032b2efab46b648f5c5ccf4dc7289f`, both backend workflows passed **147 tests each: 147 passed, zero failed, zero skipped**. All 17 migrations applied successfully to clean CI PostgreSQL databases.
+- On final development commit `88d0c2e3b0d6c8367f9b0ed21bf9f2ac829e305a`, both backend workflows passed **147 tests each: 147 passed, zero failed, zero skipped**. All 17 migrations applied successfully to clean CI PostgreSQL databases.
 - The production dependency audit reported **zero vulnerabilities**; both backend workflows use the committed npm lockfile through `npm ci`.
 - Gitleaks v3 full-history scanning completed successfully and reported **no leaks**.
 - Both push and pull-request CodeQL analyses completed successfully with **zero findings**. The session-bound synchronizer CSRF token middleware cleared the previous `js/missing-token-validation` alert without a suppression.
-- The Android CI job for this exact commit is still running its unit-test, lint, Debug build, and Release compile tasks. No result is claimed until GitHub marks the job successful. Any CI Release output remains unsigned because no app-owner signing keystore is configured.
+- Android CI on the same final commit passed unit tests, lint, Debug APK assembly, Release compilation, and test-artifact upload. The Release variant remains unsigned because no app-owner signing keystore is configured; the uploaded Debug artifact is test-only and is not a customer release.
 
 These are point-in-time CI results. Re-run all checks against the exact final release commit before distribution. A zero-finding CodeQL scan is not a substitute for an independent security assessment. See [the staging and release runbook](docs/STAGING_RELEASE_RUNBOOK.md) for deployment sequencing and external release gates.
 
