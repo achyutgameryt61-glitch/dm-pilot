@@ -1,3 +1,19 @@
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/ic_launcher_foreground"
-    android:inset="21dp" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.62" android:scaleY="0.62">
+        <path android:fillColor="#00000000" android:strokeColor="#9B16FF"
+            android:strokeWidth="2.2" android:strokeLineCap="round"
+            android:pathData="M16,8 C7,8 4,15 4,24 L4,84 C4,96 12,104 24,104 L84,104 C96,104 104,96 104,84 L104,24 C104,13 96,8 84,8 Z"/>
+        <path android:fillColor="#00000000" android:strokeColor="#A51CFF"
+            android:strokeWidth="3.8" android:strokeLineCap="round"
+            android:pathData="M29,77 C17,63 17,44 29,29 C42,12 67,10 83,24"/>
+        <path android:fillColor="#00000000" android:strokeColor="#A51CFF"
+            android:strokeWidth="3.8" android:strokeLineCap="round"
+            android:pathData="M80,79 C67,94 45,96 29,85"/>
+        <path android:fillColor="#A51CFF" android:pathData="M29,43 L91,25 L62,76 L51,57 Z"/>
+        <path android:fillColor="#6B00E8" android:pathData="M29,43 L51,57 L91,25 Z"/>
+        <path android:fillColor="#D12BFF" android:pathData="M51,57 L62,76 L91,25 Z"/>
+        <path android:fillColor="#9B16FF" android:pathData="M14,67 L39,59 L42,63 L14,72 Z"/>
+    </group>
+</vector>
