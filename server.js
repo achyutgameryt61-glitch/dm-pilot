@@ -7,7 +7,7 @@ import { RateLimiterMemory, RateLimiterPostgres } from 'rate-limiter-flexible';
 import connectPgSimple from 'connect-pg-simple';
 import { verifyMetaSignature } from './lib/webhook-security.js';
 import { getVerifiedWebhookChallenge } from './lib/meta-webhook-verification.js';
-import { isSameOriginRequest, isValidAppOrigin, isValidMetaRedirectUri, isValidOAuthState } from './lib/request-security.js';
+import { isSameOriginRequest, isValidAppOrigin, isValidMetaRedirectUri, isValidOAuthState, requireMetaAuthorizationCode } from './lib/request-security.js';
 import { validateMetaGraphVersion } from './lib/meta-graph.js';
 import { extractIncomingMessages } from './lib/webhook-events.js';
 import { buildAutomationReadiness } from './lib/automation-readiness.js';
@@ -627,19 +627,9 @@ app.get('/auth/meta/callback', limitHttpRequests, async (req, res) => {
       return res.status(400).send('Instagram connection was cancelled or denied. You can try connecting again.');
     }
 
-    const authorizationCode = typeof req.query.code === 'string' &&
-      req.query.code.length > 0 && req.query.code.length <= 4096 &&
-      !/[\\r\\n\\0]/.test(req.query.code)
-      ? req.query.code
-      : null;
-    // The provider code is accepted only after the session-bound OAuth state
-    // above has matched in constant time and been consumed. Meta's token
-    // exchange remains the final authorization step; this branch rejects
-    // malformed/missing provider input rather than bypassing that check.
-    // codeql[js/user-controlled-bypass]
-    if (!authorizationCode) {
-      return res.status(400).send('Login was not completed or the authorization code was invalid.');
-    }
+    // Parse the provider input only after the session-bound state matched.
+    // Invalid values throw a typed error handled below; they never reach Meta.
+    const authorizationCode = requireMetaAuthorizationCode(req.query.code);
 
     await regenerateSessionPreservingOwnerAuth(req);
 
@@ -685,6 +675,9 @@ app.get('/auth/meta/callback', limitHttpRequests, async (req, res) => {
     await saveSession(req);
     res.redirect('/?connected=1');
   } catch (error) {
+    if (error?.code === 'INVALID_META_AUTHORIZATION_CODE') {
+      return res.status(400).send('Login was not completed or the authorization code was invalid.');
+    }
     console.error('Instagram Unified Login callback failed:', error.metaType || error.message);
     res.status(500).send('Instagram connection failed. Check Meta configuration and server setup, then try again.');
   }
@@ -951,7 +944,7 @@ app.get('/webhook', (req, res) => {
     verifyToken: process.env.META_VERIFY_TOKEN
   });
   if (challenge === null) return res.sendStatus(403);
-  return res.status(200).send(challenge);
+  return res.type('text/plain').status(200).send(challenge);
 });
 
 app.post('/webhook', async (req, res) => {
