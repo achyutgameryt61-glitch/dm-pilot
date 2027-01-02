@@ -32,6 +32,27 @@ jobs:
         with:
           category: "/language:javascript-typescript"
 
+      - name: Summarize CodeQL findings with file and line
+        if: always()
+        shell: bash
+        run: |
+          SARIF="$RUNNER_TEMP/codeql_databases/javascript/results/javascript.sarif"
+          if [[ ! -s "$SARIF" ]]; then
+            echo "CodeQL SARIF file not found at the expected path; checking runner temp files." >> "$GITHUB_STEP_SUMMARY"
+            find "$RUNNER_TEMP" -type f -name '*.sarif' -print >> "$GITHUB_STEP_SUMMARY" || true
+            exit 0
+          fi
+          COUNT="$(jq '[.runs[].results[]] | length' "$SARIF")"
+          {
+            echo "### CodeQL findings ($COUNT)"
+            echo
+            jq -r '
+              .runs[] as $run
+              | $run.results[]
+              | "- Rule: `\(.ruleId)` — severity: `\(.properties["security-severity"] // .level // "unknown")` — location: `\(.locations[0].physicalLocation.artifactLocation.uri // "unknown"):\(.locations[0].physicalLocation.region.startLine // 0)` — \((.message.text // .message.markdown // "No message") | gsub("[\r\n]+"; " "))"
+            ' "$SARIF"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   secret-scan:
     name: Gitleaks secret scan
     runs-on: ubuntu-latest
