@@ -18,6 +18,7 @@ DM Pilot is an early-stage Instagram professional-account messaging app with a n
 - An Instagram text Send API client using the Instagram professional account ID and Unified Login system-user access token on `graph.facebook.com`, with bearer-token auth and a standard 24-hour reply-window guard.
 - Send attempts are reserved before calling Meta; ambiguous send outcomes are not automatically retried, reducing duplicate-reply risk.
 - A separately started worker (`npm run start:worker`) that processes queued DMs only when the account's `automation_enabled` setting is true; that setting defaults to false.
+- A durable customer email outbox: verification and password-reset links are encrypted at rest, queued in the same transaction as their auth tokens, retried with bounded backoff, and sent by an independent worker using provider idempotency keys.
 - A migration runner that applies numbered SQL migrations once, with transaction and rollback support.
 - Automated replies remain disabled until webhook delivery, message handling, AI generation, sending, and end-to-end tests are complete.
 
@@ -35,12 +36,12 @@ Copy `.env.example` to `.env` and configure:
 - `APP_ORIGIN`: exact public origin (for example `https://YOUR_HOST`, with no path) used to validate same-origin dashboard POST requests; required and HTTPS-only in production.
 - `META_VERIFY_TOKEN`: private random string used for webhook verification.
 - `DATABASE_URL`: PostgreSQL connection string. TLS certificate verification is enabled by default; use `DATABASE_SSL=disable` only for a trusted local connection, or `DATABASE_SSL_REJECT_UNAUTHORIZED=false` only when a trusted hosting provider requires it.
-- `DB_POOL_MAX`: maximum simultaneous PostgreSQL connections per running process (default `5`, allowed `1`–`20`). The web server and separate worker each create their own pool, so total possible connections are the per-process limit multiplied by the number of running processes/instances. This setting never limits stored accounts, messages, or inbox history; keep the combined total within your database provider's connection allowance. Database statements are bounded to 15 seconds, and idle transactions to 30 seconds, so stuck queries cannot hold application resources indefinitely.
+- `DB_POOL_MAX`: maximum simultaneous PostgreSQL connections per running process (default `5`, allowed `1`–`20`). The web server, AI worker, and email worker each create their own pool, so total possible connections are the per-process limit multiplied by the number of running processes/instances. This setting never limits stored accounts, messages, or inbox history; keep the combined total within your database provider's connection allowance. Database statements are bounded to 15 seconds, and idle transactions to 30 seconds, so stuck queries cannot hold application resources indefinitely.
 - `TOKEN_ENCRYPTION_KEY`: exactly 64 hexadecimal characters (32 random bytes). Keep it secret and back it up securely; losing it makes stored tokens unreadable.
 - `SESSION_SECRET`: long random secret (at least 32 bytes in production) used to sign server-side session cookies.
 - `LEGACY_OWNER_LOGIN` and `APP_OWNER_PASSWORD_HASH`: keep `LEGACY_OWNER_LOGIN=true` only while the original private owner must sign in to claim/migrate the legacy workspace. In that mode, provide an `APP_OWNER_PASSWORD_HASH` generated with `npm run owner:hash` in a private terminal; the command masks password input. Store only the salted scrypt hash in the hosting environment, never the password in source control. Normal customer access uses individual customer email/password accounts, not the shared owner password. After the legacy migration is complete and verified, the owner login can be disabled with `LEGACY_OWNER_LOGIN=false`; do not do this before the original workspace is safely claimed. Disabling the flag blocks existing legacy-owner sessions too; rotate `SESSION_SECRET` at the same time to invalidate their stored cookies. To change the owner password, replace the hash and rotate `SESSION_SECRET` to invalidate existing sessions.
 - `META_GRAPH_VERSION`: Graph API version supported by your Meta app, in the strict `vNN.N` format (default in code is `v27.0`); invalid values stop the server and worker at startup.
-- `RESEND_API_KEY` and `EMAIL_FROM`: server-side customer account email delivery for registration verification, verification resend, and password recovery. Configure a sender accepted by the email provider. These values are never sent to web or Android clients; customer account flows remain unavailable when required email configuration is missing.
+- `RESEND_API_KEY` and `EMAIL_FROM`: server-side customer account email delivery for registration verification, verification resend, and password recovery. Configure and verify a sender accepted by Resend. The separate email outbox worker also requires `DATABASE_URL`, `TOKEN_ENCRYPTION_KEY`, and `APP_ORIGIN`; optional `EMAIL_WORKER_POLL_MS` controls its bounded poll interval. These values are never sent to web or Android clients.
 - `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`: private AI provider settings; never expose the key to the Android app. Provider URLs must use HTTPS (HTTP is allowed only for localhost development) and cannot include embedded credentials, query parameters, or fragments. AI calls time out after 60 seconds.
 - Unified Login uses `graph.facebook.com` with the Instagram professional account ID; it does not use Page IDs or `graph.instagram.com`.
 
@@ -54,14 +55,15 @@ Do not commit real secrets or share them in chat, screenshots, or source files.
 ## Setup
 1. Install dependencies: `npm install`.
 2. Apply the database schema: `npm run db:migrate`.
-3. Start DM Pilot with `npm start`. The start supervisor launches the web server and one background worker as separate child processes in the same service.
+3. Start DM Pilot with `npm start`. The start supervisor launches the web server and, when configured, separate AI and customer-email outbox workers as child processes in the same service. The email worker can be started alone with `npm run start:email-worker`.
 4. Open the app over HTTPS and use the connect flow.
 
 ## Deployment and release limitations
 - The deployed Render service remains on the previous single-owner/base implementation. The customer-account and tenant-isolation draft has not been merged or deployed; do not onboard unrelated customers to the live service.
 - The tenant draft is intended to support one shared service with separate customer logins and private workspaces, but it is not yet approved for external customer use.
 - The database, Meta credentials, encryption key, session secret, and email-provider configuration must be set before customer accounts or OAuth can be used.
-- The worker is a separate child process launched by the `npm start` supervisor; it requires DATABASE_URL, TOKEN_ENCRYPTION_KEY, and AI_API_KEY. It records a heartbeat and processes eligible messages, but it only sends when that Instagram account's automation setting is explicitly enabled. Keep every account's automation disabled until webhook delivery, account subscription, AI generation, send behavior, and end-to-end checks are verified. Do not start a second worker alongside the supervised worker unless you intentionally configure and monitor a multi-worker deployment.
+- The AI worker is a separate child process; it requires `DATABASE_URL`, `TOKEN_ENCRYPTION_KEY`, and `AI_API_KEY`. It records a heartbeat and processes eligible messages, but sends only when that Instagram account's automation setting is explicitly enabled. Keep every account's automation disabled until webhook delivery, account subscription, AI generation, send behavior, and end-to-end checks are verified.
+- The customer-email worker is separate from the AI worker and requires `DATABASE_URL`, `TOKEN_ENCRYPTION_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, and `APP_ORIGIN`. It drains the encrypted PostgreSQL outbox, leases jobs so crashed workers can be recovered, retries transient provider failures with bounded backoff, and reuses an idempotency key for each job. Configure a verified sender domain and test verification/reset delivery before customer onboarding. Do not start duplicate supervised workers unless you intentionally configure and monitor a multi-worker deployment.
 - Android CI can compile an unsigned Release variant when no user-owned signing keystore is configured. Unsigned CI artifacts are test-only. Stable release signing and end-to-end device verification are still required.
 - The native Android build currently defaults to the existing single-owner Render API. Customer sign-in and registration in the tenant draft will not work against that production service; only after a separately approved tenant-backend staging deployment should a native build be pointed at its verified HTTPS origin with `-PDM_PILOT_API_BASE_URL=...`.
 - Meta App Review, Business Verification, and Advanced Access may be required before onboarding accounts outside app-role testers.
@@ -74,7 +76,7 @@ The unmerged branch `security/tenant-account-isolation` adds customer registrati
 ## Hosting health checks
 - `GET /health/live` returns HTTP 200 while the Node.js process is running.
 - `GET /health/ready` returns HTTP 200 only when PostgreSQL accepts a lightweight query; otherwise it returns HTTP 503 without exposing connection details.
-- Run `npm run db:migrate` as a release step before starting the web process and the separate worker.
+- Run `npm run db:migrate` as a release step before starting the web process, AI worker, and customer-email worker.
 
 ## Tests
 Run `npm test`. GitHub Actions runs backend regression tests with PostgreSQL for the draft/core pull-request workflow and Android unit tests, lint, Debug build, and Release compile checks when native Android files change. Always check the latest commit's workflow result; a pass on an older commit does not verify newer changes.
