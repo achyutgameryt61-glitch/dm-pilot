@@ -103,6 +103,7 @@ test('email worker reports missing delivery settings without exposing their valu
 test('start supervisor restarts a failed child under its original worker name and command', async () => {
   const source = await readFile(new URL('../scripts/start-all.js', import.meta.url), 'utf8');
   assert.ok(source.includes("startChild(name, args)"));
+  assert.ok(source.includes("if (!stopping && !serverExited) startChild(name, args);"));
   assert.ok(source.includes("startChild('email-worker', ['scripts/email-worker.js'])"));
   assert.ok(source.includes('getMissingEmailWorkerEnvironment(process.env)'));
 });
