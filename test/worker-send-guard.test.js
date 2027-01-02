@@ -90,5 +90,6 @@ test('worker skips AI generation when the stored Instagram token has expired', a
   const ai = source.indexOf('reply = await generateInstagramReply', tokenExpiry);
   assert.notEqual(tokenExpiry, -1, 'worker must inspect the stored token expiry');
   assert.ok(skip > tokenExpiry && skip < ai, 'expired credentials must be skipped before AI generation');
-  assert.match(source, /tokenExpiresAt: account\.token_expires_at/);
+  const accountStore = await readFile(new URL('../lib/account-store.js', import.meta.url), 'utf8');
+  assert.match(accountStore, /tokenExpiresAt: account\.token_expires_at/);
 });
