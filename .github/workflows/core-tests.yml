@@ -59,7 +59,7 @@ jobs:
           META_VERIFY_TOKEN: ci-only-meta-webhook-verification-token-more-than-32
           LEGACY_OWNER_LOGIN: "false"
           RESEND_API_KEY: ci-placeholder-resend-key
-          EMAIL_FROM: DM Pilot CI <verified@example.test>
+          EMAIL_FROM: "DM Pilot CI <verified@example.test>"
         run: npm run staging:check
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
