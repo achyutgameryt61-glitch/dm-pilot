@@ -24,6 +24,7 @@ data class AutomationSummary(val enabled:Boolean, val canEnable:Boolean, val sum
 
 class DmPilotApi {
     private val base = BuildConfig.API_BASE_URL.trimEnd('/')
+    fun dashboardUrl(): String = "$base/"
     private val cookies = object : CookieJar {
         private val jar = ConcurrentHashMap<String, List<Cookie>>()
         override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) { jar[url.host] = cookies }
