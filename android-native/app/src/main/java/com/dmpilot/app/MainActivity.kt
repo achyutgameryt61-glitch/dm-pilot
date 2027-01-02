@@ -386,8 +386,14 @@ private fun HomeScreen(
 ) {
     Text("Overview", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
+    val instagramLabel = status?.username ?: when {
+        loading && status == null -> "Checking…"
+        status?.connected == true -> "Connected"
+        status == null || !accountsLoaded -> "Unavailable"
+        else -> "Not connected"
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StatCard("Instagram", status?.username ?: if (loading) "Checking…" else "Not connected", Modifier.weight(1f))
+        StatCard("Instagram", instagramLabel, Modifier.weight(1f))
         StatCard("Inbox", inboxCount.toString(), Modifier.weight(1f))
     }
     StatCard("Automation", if(automation?.enabled == true) "Enabled" else "OFF", Modifier.fillMaxWidth())
