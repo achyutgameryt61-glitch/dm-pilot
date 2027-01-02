@@ -21,12 +21,13 @@ test('customer email API keeps provider credentials server-side and puts one-tim
     return new Response('{"id":"email-test"}', { status: 200, headers: { 'content-type': 'application/json' } });
   };
   try {
-    await sendCustomerVerificationEmail({ email: 'customer@example.test', token: 'verification-token-123456789012345678901234' });
-    await sendCustomerPasswordResetEmail({ email: 'customer@example.test', token: 'reset-token-1234567890123456789012345678' });
+    await sendCustomerVerificationEmail({ email: 'customer@example.test', token: 'verification-token-123456789012345678901234', idempotencyKey: 'dm-pilot/verify_email/1001' });
+    await sendCustomerPasswordResetEmail({ email: 'customer@example.test', token: 'reset-token-1234567890123456789012345678', idempotencyKey: 'dm-pilot/password_reset/1002' });
     assert.equal(requests.length, 2);
-    for (const item of requests) {
+    for (const [index, item] of requests.entries()) {
       assert.equal(item.url, 'https://api.resend.com/emails');
       assert.equal(item.options.headers.authorization, 'Bearer server-only-resend-test-key');
+      assert.equal(item.options.headers['Idempotency-Key'], index === 0 ? 'dm-pilot/verify_email/1001' : 'dm-pilot/password_reset/1002');
       assert.equal(item.body.to[0], 'customer@example.test');
       assert.match(item.body.text, /https:\/\/dm-pilot\.example\.test\/#(?:verify|reset)=/);
       assert.doesNotMatch(item.body.text, /\?verify=|\?reset=/);
