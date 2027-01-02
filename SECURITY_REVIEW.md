@@ -8,7 +8,7 @@
 - Production startup requires PostgreSQL, a 32-byte token-encryption key, a session secret, HTTPS app origin, and an exact Meta OAuth callback URL. A valid scrypt owner-password hash is required only while `LEGACY_OWNER_LOGIN` is enabled; customer sign-in uses individual customer credentials.
 - Owner-only middleware protects application APIs and Meta OAuth routes. Login rotates the session ID; the OAuth callback rotates it again while preserving the authenticated owner identity.
 - Session cookies use HttpOnly, SameSite=Lax, Secure in production, and a 12-hour lifetime.
-- Mutating browser endpoints enforce same-origin request checks.
+- All state-changing browser and API requests are checked by a global session-bound synchronizer CSRF middleware. The dashboard and native Android client fetch the unpredictable 32-byte session token and send it in `X-CSRF-Token`; malformed, missing, or mismatched tokens are rejected with 403 using a constant-time comparison. The only unsafe-request exception is the Meta webhook POST, which independently requires a valid HMAC-SHA256 signature. Browser requests also enforce the configured same-origin policy.
 - Instagram access tokens are encrypted at rest using AES-256-GCM. Database TLS certificate verification is enabled by default.
 - Meta webhook POSTs require an HMAC-SHA256 signature over the raw request body. Webhook subscription verification compares the verification token in constant time.
 - SQL queries use parameterized values; inbox reads and one-off test replies are scoped to the selected account.
@@ -21,13 +21,13 @@
 
 ## Automated checks observed
 
-- On the reviewed development revision, the backend and native-branch regression workflows each ran 143 tests: 143 passed, zero failed, zero skipped. All 17 migrations applied successfully to clean CI PostgreSQL databases.
-- The production dependency audit reported zero vulnerabilities; both backend workflows use the committed npm lockfile through `npm ci`.
-- Android unit tests, lint, Debug build, and Release compilation passed. The Release output is only an unsigned compile check because no app-owner signing keystore is configured.
-- Gitleaks v3 full-history scanning completed and reported no leaks.
-- CodeQL analysis completed, but the latest SARIF includes one `js/missing-token-validation` finding on the Express session middleware at `server.js`. The current code has explicit same-origin checks on browser mutation routes, session-bound one-time OAuth state, and HMAC verification for Meta webhook POSTs. This is documented context, not a dismissal: a reviewer must inspect the finding and confirm the protections satisfy the threat model before release.
+- On development commit `355015bb4b032b2efab46b648f5c5ccf4dc7289f`, both backend workflows passed **147 tests each: 147 passed, zero failed, zero skipped**. All 17 migrations applied successfully to clean CI PostgreSQL databases.
+- The production dependency audit reported **zero vulnerabilities**; both backend workflows use the committed npm lockfile through `npm ci`.
+- Gitleaks v3 full-history scanning completed successfully and reported **no leaks**.
+- Both push and pull-request CodeQL analyses completed successfully with **zero findings**. The session-bound synchronizer CSRF token middleware cleared the previous `js/missing-token-validation` alert without a suppression.
+- The Android CI job for this exact commit is still running its unit-test, lint, Debug build, and Release compile tasks. No result is claimed until GitHub marks the job successful. Any CI Release output remains unsigned because no app-owner signing keystore is configured.
 
-These are point-in-time CI results. Re-run all checks against the exact final release commit before distribution. A successful CodeQL workflow run means the analysis completed; it does not mean the SARIF contains no alerts. See [the staging and release runbook](docs/STAGING_RELEASE_RUNBOOK.md) for deployment sequencing and external release gates.
+These are point-in-time CI results. Re-run all checks against the exact final release commit before distribution. A zero-finding CodeQL scan is not a substitute for an independent security assessment. See [the staging and release runbook](docs/STAGING_RELEASE_RUNBOOK.md) for deployment sequencing and external release gates.
 
 ## Remaining risks and release requirements
 
