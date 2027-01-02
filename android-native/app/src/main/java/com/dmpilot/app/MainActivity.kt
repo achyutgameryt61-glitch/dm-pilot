@@ -413,7 +413,7 @@ private fun HomeScreen(
                 }
             }
         }
-        if (accountsLoaded && accounts.isEmpty() && status?.connected == false && !loading) {
+        if (shouldOfferInstagramBrowserHandoff(status, accounts, accountsLoaded, loading)) {
             Text("The browser uses a separate session. Sign in there with this same DM Pilot email and password, connect your Instagram account, then return here and tap Refresh.", color = Muted, fontSize = 12.sp)
             OutlinedButton(onClick = onOpenWeb, modifier = Modifier.fillMaxWidth()) {
                 Text("Open secure web dashboard")
