@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 
 const enabled = Boolean(process.env.DM_PILOT_TEST_DATABASE_URL);
 
-test('shared PostgreSQL HTTP limiter protects API routes and returns Retry-After', {
+test('shared PostgreSQL HTTP limiter protects API and OAuth routes and returns Retry-After', {
   skip: !enabled && 'Set DM_PILOT_TEST_DATABASE_URL to run HTTP rate-limit integration tests.'
 }, async () => {
   process.env.NODE_ENV = 'test';
@@ -24,8 +24,8 @@ test('shared PostgreSQL HTTP limiter protects API routes and returns Retry-After
   // not inherit another run's counter.
   const forwardedIp = `2001:db8::${randomBytes(4).toString('hex')}`;
 
-  async function getStatus() {
-    return fetch(`${origin}/api/customer/status`, {
+  async function request(path) {
+    return fetch(`${origin}${path}`, {
       headers: {
         Origin: origin,
         'X-Forwarded-For': forwardedIp,
@@ -35,15 +35,14 @@ test('shared PostgreSQL HTTP limiter protects API routes and returns Retry-After
   }
 
   try {
-    const first = await getStatus();
+    const first = await request('/api/customer/status');
     assert.equal(first.status, 200);
     assert.deepEqual(await first.json(), { authenticated: false });
 
-    const second = await getStatus();
-    assert.equal(second.status, 200);
-    assert.deepEqual(await second.json(), { authenticated: false });
+    const second = await request('/auth/meta');
+    assert.equal(second.status, 401); // OAuth is workspace-authenticated.
 
-    const blocked = await getStatus();
+    const blocked = await request('/api/customer/status');
     assert.equal(blocked.status, 429);
     assert.match(blocked.headers.get('retry-after') || '', /^\d+$/);
     assert.deepEqual(await blocked.json(), {
