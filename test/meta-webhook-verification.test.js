@@ -25,3 +25,9 @@ test('rejects missing or mismatched request values', () => {
   assert.equal(getVerifiedWebhookChallenge({ ...valid, token: 'wrong-token' }), null);
   assert.equal(getVerifiedWebhookChallenge({ ...valid, token: 'x' }), null);
 });
+
+test('webhook challenge route always returns an explicitly non-HTML content type', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(source, /res\\.type\\('text\\/plain'\\)\\.status\\(200\\)\\.send\\(challenge\\)/);
+});
