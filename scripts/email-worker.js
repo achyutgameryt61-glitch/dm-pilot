@@ -6,7 +6,7 @@ import { getMissingEmailWorkerEnvironment, readBoundedInteger } from '../lib/wor
 
 const missing = getMissingEmailWorkerEnvironment();
 if (missing.length) {
-  throw new Error(`Customer email outbox worker cannot start; configure: ${missing.join(', ')}`);
+  throw new Error(`Customer email request/outbox worker cannot start; configure: ${missing.join(', ')}`);
 }
 
 const pollMs = readBoundedInteger(process.env.EMAIL_WORKER_POLL_MS, {
@@ -26,7 +26,7 @@ async function loop() {
     const deliveryWorked = await processNextCustomerEmailOutboxJob();
     if (!requestWorked && !deliveryWorked) await new Promise((resolve) => setTimeout(resolve, pollMs));
   } catch (error) {
-    console.error('Customer email outbox worker cycle failed:', error.message);
+    console.error('Customer email request/outbox worker cycle failed:', error.message);
     await new Promise((resolve) => setTimeout(resolve, pollMs));
   } finally {
     busy = false;
