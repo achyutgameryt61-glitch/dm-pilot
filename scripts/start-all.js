@@ -62,7 +62,7 @@ process.on('SIGINT', () => void shutdown(0));
 
 console.log('Starting DM Pilot web service.');
 startChild('server', ['server.js']);
-const workerMissing = getMissingWorkerEnvironment();
+const workerMissing = getMissingWorkerEnvironment(process.env);
 if (workerMissing.length) {
   console.warn(`DM Pilot background worker not started; missing configuration: ${workerMissing.join(', ')}. Add these values and restart the service when ready.`);
 } else {
