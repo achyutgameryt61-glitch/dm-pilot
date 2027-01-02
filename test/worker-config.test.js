@@ -81,8 +81,8 @@ test('worker startup reports missing credentials without exposing their values',
 
 test('start supervisor skips the worker instead of restarting it when worker config is absent', async () => {
   const source = await readFile(new URL('../scripts/start-all.js', import.meta.url), 'utf8');
-  assert.match(source, /import 'dotenv\\/config'/);
-  assert.match(source, /getMissingWorkerEnvironment\(process\.env\)/);
-  assert.match(source, /if \(workerMissing\.length\)/);
-  assert.match(source, /startChild\('worker', \['scripts\\/worker\.js'\]\)/);
-});
+  assert.ok(source.includes("import 'dotenv/config'"));
+  assert.ok(source.includes('getMissingWorkerEnvironment(process.env)'));
+  assert.ok(source.includes('if (workerMissing.length)'));
+  assert.ok(source.includes("startChild('worker', ['scripts/worker.js'])"));
+});;
