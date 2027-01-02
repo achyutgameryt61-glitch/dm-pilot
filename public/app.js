@@ -131,6 +131,7 @@ window.addEventListener('storage',event=>{
  if(event.key===authChangeKey)window.location.reload();
 });
 let authMode='login';
+let ownerLoginEnabled=true;
 let pendingPasswordResetToken=null;
 function setAuthMode(mode){
  clearLoginPasswords();
@@ -155,7 +156,7 @@ function setAuthMode(mode){
  $('customer-mode-switch').classList.toggle('hidden',owner);
  $('forgot-password').classList.toggle('hidden',owner||register||reset);
  $('resend-verification').classList.toggle('hidden',owner||register||reset);
- $('legacy-owner-switch').classList.toggle('hidden',reset);
+ $('legacy-owner-switch').classList.toggle('hidden',reset||!ownerLoginEnabled);
  $('legacy-owner-switch').textContent=owner?'Back to customer login':'Existing installation owner? Use owner login';
  $('owner-login-error').textContent='';
 }
@@ -254,6 +255,7 @@ async function initializeOwnerAccess(){
   }
   const ownerResponse=await apiFetch('/api/owner/status',{headers:{Accept:'application/json'},credentials:'same-origin'});
   const ownerState=ownerResponse.ok?await ownerResponse.json():{required:true,authenticated:false};
+  ownerLoginEnabled=ownerState.required===true;
   if(ownerState.required&&ownerState.authenticated){
    $('claim-legacy-workspace').classList.remove('hidden');
    login.classList.add('hidden');shell.classList.remove('hidden');nav.classList.remove('hidden');logout.classList.remove('hidden');
