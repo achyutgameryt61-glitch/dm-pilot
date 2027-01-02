@@ -14,9 +14,9 @@ Real Kotlin + Jetpack Compose Android application; not a WebView wrapper.
 
 ## Build
 
-Open this directory as an Android Gradle project, or use the native Android GitHub Actions workflow. The API origin defaults to the current DM Pilot service and can be changed with `-PDM_PILOT_API_BASE_URL=https://your-service.example`.
+Open this directory as an Android Gradle project, or use the native Android GitHub Actions workflow. A CI-safe placeholder API origin is used unless you explicitly set `-PDM_PILOT_API_BASE_URL=https://your-verified-staging-host`. A build that omits this property is not runnable against a real backend.
 
-**Important deployment boundary:** the default API origin is the currently deployed single-owner Render service. It does not yet run the unmerged customer-tenant backend, so customer registration/login in this native build must not be treated as live-ready against that URL. After the tenant backend has been reviewed and deliberately deployed to a separate verified staging service, build against that exact HTTPS origin with `-PDM_PILOT_API_BASE_URL=https://your-verified-staging-host`. Do not point a customer release at the existing production URL until the matching tenant backend is deployed and end-to-end tested.
+**Important deployment boundary:** do not use the existing single-owner production service for customer-tenant builds. The tenant backend remains unmerged and must first be reviewed and deployed to a separate verified staging service. Build runnable tester APKs only with that exact staging HTTPS origin. The default placeholder intentionally cannot reach a real service, preventing an accidentally shared CI artifact from connecting to the wrong backend. Do not point a customer release at production until the matching tenant backend is approved, deployed, and end-to-end tested.
 
 ## Instagram Login setup (no Facebook Page)
 
