@@ -81,3 +81,14 @@ test('worker fences both post-generation skip completions to the current claim a
   assert.ok(reservationCompletion > reservationGuard,
     'declined send reservation must clear only the current claim');
 });
+
+
+test('worker skips AI generation when the stored Instagram token has expired', async () => {
+  const source = await readFile(new URL('../scripts/worker.js', import.meta.url), 'utf8');
+  const tokenExpiry = source.indexOf('const tokenExpiry = item.account.tokenExpiresAt');
+  const skip = source.indexOf('await completeWebhookMessage(item.id, { expectedAttempt: item.attempts })', tokenExpiry);
+  const ai = source.indexOf('reply = await generateInstagramReply', tokenExpiry);
+  assert.notEqual(tokenExpiry, -1, 'worker must inspect the stored token expiry');
+  assert.ok(skip > tokenExpiry && skip < ai, 'expired credentials must be skipped before AI generation');
+  assert.match(source, /tokenExpiresAt: account\.token_expires_at/);
+});
