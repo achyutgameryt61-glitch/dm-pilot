@@ -16,7 +16,7 @@ import {
   expireUncertainWebhookSends,
   closePool
 } from '../lib/account-store.js';
-import { saveTenantInstagramAccount, saveTenantAccountSettings } from '../lib/tenant-account-store.js';
+import { saveTenantInstagramAccount, saveTenantAccountSettings, claimInstagramTokensForRefresh, completeInstagramTokenRefresh } from '../lib/tenant-account-store.js';
 
 const enabled = Boolean(process.env.DM_PILOT_TEST_DATABASE_URL);
 
@@ -371,3 +371,57 @@ test('suspending a workspace blocks an already-claimed message at final send res
   }
 });
 
+
+
+test('long-lived Instagram token refresh uses an exclusive lease and stores the refreshed encrypted token', {
+  skip: !enabled && 'Set DM_PILOT_TEST_DATABASE_URL to run PostgreSQL integration tests.'
+}, async () => {
+  const instagramUserId = `integration-refresh-${randomUUID()}`;
+  let account;
+  try {
+    account = await saveInstagramAccount({
+      instagramUserId,
+      username: 'integration_refresh_test',
+      accessToken: 'old-long-lived-token',
+      tokenExpiresAt: new Date(Date.now() + 8 * 24 * 60 * 60 * 1000)
+    });
+    await getPool().query(
+      "UPDATE instagram_accounts SET token_refresh_next_attempt_at = NOW() - INTERVAL '1 second' WHERE id = $1",
+      [account.id]
+    );
+
+    const [workerA, workerB] = await Promise.all([
+      claimInstagramTokensForRefresh({ limit: 100 }),
+      claimInstagramTokensForRefresh({ limit: 100 })
+    ]);
+    const claims = [...workerA, ...workerB].filter(item => item.instagramUserId === instagramUserId);
+    assert.equal(claims.length, 1, 'only one worker may hold the same account token refresh lease');
+    const claim = claims[0];
+    assert.equal(claim.accessToken, 'old-long-lived-token');
+
+    const duplicateClaim = await claimInstagramTokensForRefresh({ limit: 100 });
+    assert.equal(duplicateClaim.some(item => item.instagramUserId === instagramUserId), false,
+      'an unexpired lease must prevent a duplicate refresh');
+
+    const newExpiry = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000);
+    assert.equal(await completeInstagramTokenRefresh({
+      accountId: claim.id,
+      tenantId: claim.tenantId,
+      accessToken: 'refreshed-long-lived-token',
+      tokenExpiresAt: newExpiry
+    }), true);
+
+    const restored = await getInstagramAccount(instagramUserId);
+    assert.equal(restored.accessToken, 'refreshed-long-lived-token');
+    assert.equal(new Date(restored.tokenExpiresAt).getTime(), newExpiry.getTime());
+
+    const notDue = await claimInstagramTokensForRefresh({ limit: 100 });
+    assert.equal(notDue.some(item => item.instagramUserId === instagramUserId), false,
+      'a refreshed token must not be claimed again until its next refresh window');
+  } finally {
+    if (account) {
+      await getPool().query('DELETE FROM instagram_accounts WHERE instagram_user_id = $1', [instagramUserId]);
+    }
+    await closePool();
+  }
+});
