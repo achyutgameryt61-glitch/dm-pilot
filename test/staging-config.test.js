@@ -27,6 +27,16 @@ test('accepts a correctly isolated tenant-staging configuration', () => {
   assert.match(result.warnings[0], /AI_API_KEY is absent/);
 });
 
+test('warns clearly when staging will start the AI worker', () => {
+  const env = validStagingEnvironment();
+  env.AI_API_KEY = 'ci-only-ai-key';
+  const result = validateStagingEnvironment(env);
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.warnings.length, 1);
+  assert.match(result.warnings[0], /npm start will launch the AI worker/);
+  assert.doesNotMatch(result.warnings[0], /ci-only-ai-key/);
+});
+
 test('requires production mode, PostgreSQL storage, and verified TLS', () => {
   const env = validStagingEnvironment();
   env.NODE_ENV = 'development';
