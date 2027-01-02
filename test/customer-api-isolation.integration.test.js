@@ -295,7 +295,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.deepEqual(resendQueueRows.rows.map((row) => row.status), ['cancelled', 'pending']);
     await waitForEmailCount(2);
     resendQueueRows = await pool.query(
-      `SELECT status FROM customer_email_outbox
+      `SELECT status, encrypted_payload FROM customer_email_outbox
         WHERE user_id = $1 ORDER BY id`,
       [pendingResendUser.userId]
     );
