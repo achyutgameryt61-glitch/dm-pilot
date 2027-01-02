@@ -43,12 +43,11 @@ Set these values privately in the staging service:
 | `SESSION_SECRET` | At least 32 random bytes; unique to staging |
 | `TOKEN_ENCRYPTION_KEY` | Exactly 32 random bytes encoded as 64 hexadecimal characters; unique to staging and backed up securely |
 | `APP_ORIGIN` | Exact HTTPS origin of the staging dashboard, no path |
-| `META_APP_ID` | Meta app ID permitted for staging testing |
-| `META_APP_SECRET` | Server-side Meta app secret |
-| `META_CONFIG_ID` | Meta Unified Login configuration ID |
-| `META_REDIRECT_URI` | Exact `APP_ORIGIN/auth/meta/callback` URL registered in Meta |
+| `INSTAGRAM_APP_ID` | Instagram App ID from Instagram Business Login settings |
+| `INSTAGRAM_APP_SECRET` | Server-side Instagram App Secret from Instagram Business Login settings |
+| `INSTAGRAM_REDIRECT_URI` | Exact `APP_ORIGIN/auth/meta/callback` URL registered in Instagram Business Login settings |
+| `INSTAGRAM_GRAPH_VERSION` | Instagram Graph API version, strict `vNN.N` form (default `v27.0`) |
 | `META_VERIFY_TOKEN` | Private random webhook verification token |
-| `META_GRAPH_VERSION` | Supported Meta Graph version, strict `vNN.N` form |
 | `LEGACY_OWNER_LOGIN` | `false` for a fresh staging database; do not enable a legacy owner account unless a controlled migration test explicitly requires it |
 
 Keep `DATABASE_SSL_REJECT_UNAUTHORIZED=true` (or the default). Do not disable certificate verification to make a database connection work. Fix the database provider's TLS configuration instead.
@@ -63,7 +62,7 @@ Workers are separate processes supervised by `scripts/start-all.js`. Do not star
 
 ## Staging validation sequence
 
-1. Confirm migrations 001–017 applied successfully and the service is using the staging database.
+1. Confirm migrations 001–018 applied successfully and the service is using the staging database.
 2. Confirm health and readiness endpoints, session persistence across restart, HTTPS cookies, and that no startup configuration warning is being mistaken for readiness.
 3. Test customer registration with a verified sender, email verification, login, logout, verification resend, password-reset request, one-time reset completion, and session invalidation.
 4. Create two disposable customer users. Connect a separate test Instagram professional account to each workspace if Meta test access permits. Verify each user sees only their own accounts, inbox, analytics, settings, instructions, and automation state. Try cross-tenant ID guessing and confirm no data leaks.
