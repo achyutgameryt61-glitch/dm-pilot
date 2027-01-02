@@ -108,3 +108,14 @@ test('every browser mutation route has explicit CSRF protection and OAuth callba
   assert.ok(consumeState < providerError && providerError < codeExchange);
   assert.match(callback, /isValidOAuthState\(req\.session\.oauthState, returnedState\)/);
 });
+
+test('rejects malformed Meta authorization codes before provider exchange', async () => {
+  const { requireMetaAuthorizationCode } = await import('../lib/request-security.js');
+  assert.equal(requireMetaAuthorizationCode('valid-meta-code'), 'valid-meta-code');
+  for (const value of [undefined, null, ['a', 'b'], '', 'x'.repeat(4097), 'bad\\r\\nheader', 'bad\\0value']) {
+    assert.throws(
+      () => requireMetaAuthorizationCode(value),
+      (error) => error instanceof TypeError && error.code === 'INVALID_META_AUTHORIZATION_CODE'
+    );
+  }
+});
