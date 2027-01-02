@@ -44,6 +44,14 @@ async function waitForAiRequestSlot() {
 async function processOne() {
   const item = await claimNextWebhookMessage(maxAttempts);
   if (!item) return false;
+  const tokenExpiry = item.account.tokenExpiresAt == null
+    ? null
+    : new Date(item.account.tokenExpiresAt).getTime();
+  if (tokenExpiry !== null && (!Number.isFinite(tokenExpiry) || tokenExpiry <= Date.now())) {
+    await completeWebhookMessage(item.id, { expectedAttempt: item.attempts });
+    console.info('DM skipped because the Instagram access token expired or has an invalid expiry; reconnect the account.');
+    return true;
+  }
   if (!item.account.automationEnabled || !isWithinInstagramReplyWindow(item.timestamp)) {
     await completeWebhookMessage(item.id, { expectedAttempt: item.attempts });
     return true;
