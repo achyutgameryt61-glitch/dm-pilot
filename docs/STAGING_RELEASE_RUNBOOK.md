@@ -28,9 +28,10 @@ The connected Render workspace was inspected without changing any resources:
 1. Create a new PostgreSQL database reserved for DM Pilot staging. Record its connection URL privately. Do not copy production customer data or Meta access tokens into staging.
 2. Create a new Node web service from this repository and set its deploy branch to `security/tenant-account-isolation`.
 3. Use `npm ci` as the build/install command and `npm start` as the start command.
-4. Before the web service handles traffic, apply the migrations to the staging database with `npm run db:migrate`. Run this only against the verified staging database URL. Prefer the platform's supported pre-deploy/one-off command; otherwise use a private one-off shell session and verify the target database first.
-5. Configure the environment variables below. Never paste secret values into chat, source control, screenshots, or build logs.
-6. Check `/health/live` and `/health/ready`. The ready endpoint must confirm PostgreSQL availability before testing customer flows.
+4. Configure the environment variables below privately in the staging service. Never paste secret values into chat, source control, screenshots, or build logs.
+5. Run `npm run staging:check` in the staging service shell before migrating or connecting an Instagram account. It reports setting names only, rejects the known production app origin, requires customer email delivery configuration, and warns (without failing) when `AI_API_KEY` is absent as expected during initial setup. Fix every reported error before continuing.
+6. Apply migrations to the staging database with `npm run db:migrate`. Run this only against the verified staging database URL. Prefer the platform's supported pre-deploy/one-off command; otherwise use a private one-off shell session and verify the target database first.
+7. Check `/health/live` and `/health/ready`. The ready endpoint must confirm PostgreSQL availability before testing customer flows.
 
 ## Required staging environment
 
@@ -47,16 +48,18 @@ Set these values privately in the staging service:
 | `INSTAGRAM_APP_SECRET` | Server-side Instagram App Secret from Instagram Business Login settings |
 | `INSTAGRAM_REDIRECT_URI` | Exact `APP_ORIGIN/auth/meta/callback` URL registered in Instagram Business Login settings |
 | `INSTAGRAM_GRAPH_VERSION` | Instagram Graph API version, strict `vNN.N` form (default `v27.0`) |
-| `META_VERIFY_TOKEN` | Private random webhook verification token |
-| `LEGACY_OWNER_LOGIN` | `false` for a fresh staging database; do not enable a legacy owner account unless a controlled migration test explicitly requires it |
+| `META_VERIFY_TOKEN` | At least 32 characters; private random webhook verification token |
+| `LEGACY_OWNER_LOGIN` | Exactly `false` for a fresh staging database |
+| `RESEND_API_KEY` | Resend API key for controlled tester verification and password-recovery emails |
+| `EMAIL_FROM` | Single-line sender identity on a domain verified with Resend |
 
-Keep `DATABASE_SSL_REJECT_UNAUTHORIZED=true` (or the default). Do not disable certificate verification to make a database connection work. Fix the database provider's TLS configuration instead.
+Keep `DATABASE_SSL_REJECT_UNAUTHORIZED=true` (or the default), and do not set `DATABASE_SSL=disable`. Do not disable certificate verification to make a database connection work. Fix the database provider's TLS configuration instead.
 
-## Optional services — enable only when ready to test them
+## Email and AI worker activation
 
-**Customer email worker:** registration, verification resend, and password reset require a working sender. Configure `RESEND_API_KEY` and a verified `EMAIL_FROM` sender. The email worker also requires `DATABASE_URL`, `TOKEN_ENCRYPTION_KEY`, and `APP_ORIGIN`. Confirm delivery to a controlled test mailbox and test resend/reset links, expiry, one-time use, retry, and worker-restart recovery before accepting real customers.
+**Customer email worker:** a verified `RESEND_API_KEY` and `EMAIL_FROM` sender are required for tester registration, verification resend, and password recovery. The `npm run staging:check` preflight requires both values. The email worker also requires `DATABASE_URL`, `TOKEN_ENCRYPTION_KEY`, and `APP_ORIGIN`. Before inviting testers, confirm delivery to a controlled mailbox and test resend/reset links, expiry, one-time use, retry, and worker-restart recovery.
 
-**AI worker:** `npm start` starts the AI worker only when `DATABASE_URL`, `TOKEN_ENCRYPTION_KEY`, and `AI_API_KEY` are present. Keep `AI_API_KEY` absent during the first staging setup so the worker does not start. Add it only for a supervised test with an explicitly connected test Instagram account and automation still disabled until final send checks are ready.
+**AI worker:** `npm start` starts the AI worker only when `DATABASE_URL`, `TOKEN_ENCRYPTION_KEY`, and `AI_API_KEY` are present. Keep `AI_API_KEY` absent during the first staging setup so the worker does not start; the preflight reports this as a notice, not an error. Add it only for a supervised test with an explicitly connected test Instagram account and automation still disabled until final send checks are ready.
 
 Workers are separate processes supervised by `scripts/start-all.js`. Do not start an additional copy of either worker unless you intentionally configure and monitor a multi-worker deployment.
 
