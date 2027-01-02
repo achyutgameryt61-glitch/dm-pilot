@@ -21,12 +21,13 @@
 
 ## Automated checks observed
 
-- PostgreSQL migration and integration test workflow has passed on the reviewed development revision.
-- Production dependency audit completed successfully on that revision.
-- CodeQL JavaScript analysis completed successfully.
-- Gitleaks full-history scan completed successfully and reported no failure.
+- On the reviewed development revision, the backend and native-branch regression workflows each ran 143 tests: 143 passed, zero failed, zero skipped. All 17 migrations applied successfully to clean CI PostgreSQL databases.
+- The production dependency audit reported zero vulnerabilities; both backend workflows use the committed npm lockfile through `npm ci`.
+- Android unit tests, lint, Debug build, and Release compilation passed. The Release output is only an unsigned compile check because no app-owner signing keystore is configured.
+- Gitleaks v3 full-history scanning completed and reported no leaks.
+- CodeQL analysis completed, but the latest SARIF includes one `js/missing-token-validation` finding on the Express session middleware at `server.js`. The current code has explicit same-origin checks on browser mutation routes, session-bound one-time OAuth state, and HMAC verification for Meta webhook POSTs. This is documented context, not a dismissal: a reviewer must inspect the finding and confirm the protections satisfy the threat model before release.
 
-These checks are point-in-time results. Re-run them against the exact release commit before distribution. A successful CodeQL workflow run means the analysis completed; it is not a guarantee that the application has no vulnerabilities.
+These are point-in-time CI results. Re-run all checks against the exact final release commit before distribution. A successful CodeQL workflow run means the analysis completed; it does not mean the SARIF contains no alerts. See [the staging and release runbook](docs/STAGING_RELEASE_RUNBOOK.md) for deployment sequencing and external release gates.
 
 ## Remaining risks and release requirements
 
