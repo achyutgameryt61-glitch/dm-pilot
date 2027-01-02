@@ -52,7 +52,7 @@ async function refreshDueInstagramTokens() {
         tenantId: account.tenantId,
         accessToken: refreshed.accessToken,
         tokenExpiresAt: expiresAt,
-        leaseExpiresAt: account.leaseExpiresAt
+        leaseId: account.leaseId
       });
       if (!saved) throw new Error('Instagram token refresh lease was lost before the new token could be stored.');
       console.info('Instagram access token refreshed:', JSON.stringify({
