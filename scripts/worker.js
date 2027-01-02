@@ -104,7 +104,11 @@ async function processOne() {
     console.error('DM send failed; automatic retry suppressed to avoid duplicate replies.');
     return true;
   }
-  await saveConversationReply({ accountId: item.accountId, senderId: item.senderId, inboxId: item.id, replyText: reply });
+  try {
+    await saveConversationReply({ accountId: item.accountId, senderId: item.senderId, inboxId: item.id, replyText: reply });
+  } catch (error) {
+    console.error('Confirmed Instagram reply could not be added to conversation history:', error.message);
+  }
   await completeWebhookMessage(item.id, { responseSent: true, expectedAttempt: item.attempts });
   return true;
 }
