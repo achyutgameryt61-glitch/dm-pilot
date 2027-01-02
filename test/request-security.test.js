@@ -103,7 +103,7 @@ test('every browser mutation route has explicit CSRF protection and OAuth callba
   const stateCheck = callback.indexOf('isValidOAuthState(req.session.oauthState, returnedState)');
   const consumeState = callback.indexOf('req.session.oauthState = null');
   const providerError = callback.indexOf("hasOwnProperty.call(req.query, 'error')");
-  const codeExchange = callback.indexOf('exchangeUnifiedLoginCode(');
+  const codeExchange = callback.indexOf('exchangeInstagramAuthorizationCode(');
   assert.ok(stateCheck >= 0 && stateCheck < consumeState);
   assert.ok(consumeState < providerError && providerError < codeExchange);
   assert.match(callback, /isValidOAuthState\(req\.session\.oauthState, returnedState\)/);

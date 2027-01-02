@@ -29,7 +29,7 @@ test('sends via Instagram professional account ID with Instagram Login token', a
 test('requires Instagram Login token and rejects provider errors', async () => {
   await assert.rejects(sendInstagramTextMessage({
     instagramUserId: 'ig', recipientId: 'u', accessToken: '', text: 'Hello'
-  }), /Instagram Login access token/);
+  }), /Instagram User access token/);
   await assert.rejects(sendInstagramTextMessage({
     instagramUserId: 'ig', recipientId: 'u', accessToken: 't', text: 'hello',
     fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({ error: { code: 10 } }) })
