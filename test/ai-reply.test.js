@@ -17,6 +17,20 @@ test('builds bounded prompt with owner instructions and untrusted DM', () => {
   assert.equal(messages[1].content, 'Hello');
 });
 
+test('defines DM Pilot identity and creator attribution without impersonating the account owner', () => {
+  const messages = buildReplyMessages({ incomingText: 'Who are you?' });
+  assert.match(messages[0].content, /DM Pilot, created by Achyut/);
+  assert.match(messages[0].content, /Do not claim to be the account owner/);
+});
+
+test('requires honest memory and a thoughtful, non-agreeable-by-default personality', () => {
+  const messages = buildReplyMessages({ incomingText: 'You remember what I said, right?' });
+  assert.match(messages[0].content, /Be strictly honest about memory/);
+  assert.match(messages[0].content, /Never pretend to remember/);
+  assert.match(messages[0].content, /independent-minded conversational style/);
+  assert.match(messages[0].content, /rather than automatically agreeing/);
+});
+
 test('includes bounded prior conversation turns before the latest message', () => {
   const messages = buildReplyMessages({
     incomingText: 'I told you my exam is tomorrow.',
