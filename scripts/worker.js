@@ -9,6 +9,8 @@ import {
   failWebhookMessageSend,
   expireUncertainWebhookSends,
   recordWorkerHeartbeat,
+  getRecentConversationHistory,
+  saveConversationReply,
   closePool
 } from '../lib/account-store.js';
 import { generateInstagramReply } from '../lib/ai-reply.js';
@@ -56,7 +58,17 @@ async function processOne() {
   let reply;
   try {
     await waitForAiRequestSlot();
-    reply = await generateInstagramReply({ incomingText: item.batchMessageText || item.messageText, replyInstructions: item.account.replyInstructions });
+    const conversationHistory = await getRecentConversationHistory({
+      accountId: item.accountId,
+      senderId: item.senderId,
+      currentInboxId: item.id,
+      limit: 12
+    });
+    reply = await generateInstagramReply({
+      incomingText: item.batchMessageText || item.messageText,
+      replyInstructions: item.account.replyInstructions,
+      conversationHistory
+    });
   } catch (error) {
     if (!isRetryableAiError(error)) {
       await failWebhookMessageProcessing(item.id, item.attempts, error);
@@ -92,6 +104,7 @@ async function processOne() {
     console.error('DM send failed; automatic retry suppressed to avoid duplicate replies.');
     return true;
   }
+  await saveConversationReply({ accountId: item.accountId, senderId: item.senderId, inboxId: item.id, replyText: reply });
   await completeWebhookMessage(item.id, { responseSent: true, expectedAttempt: item.attempts });
   return true;
 }
