@@ -319,15 +319,6 @@ app.post('/api/customer/claim-legacy', requireSameOrigin, limitHttpRequests, asy
     email: normalizedEmail,
     password: req.body.password,
     claimLegacyTenantId: String(legacy.rows[0].id)
-  }).then((created) => {
-    if (!created.created) return null;
-    return sendCustomerVerificationEmail({
-      email: normalizedEmail,
-      token: created.verificationToken
-    }).catch(async (mailError) => {
-      await deletePendingCustomerRegistration(created.userId, created.verificationToken).catch(() => {});
-      console.error('Legacy workspace claim email could not be delivered:', mailError.message);
-    });
   }).catch((error) => {
     console.error('Legacy workspace claim could not be completed:', error.message);
   });
