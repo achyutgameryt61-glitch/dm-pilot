@@ -53,7 +53,7 @@ private fun PilotApp(api: DmPilotApi) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var authMode by remember { mutableStateOf("customer") }
-    var ownerLoginAvailable by remember { mutableStateOf(true) }
+    var ownerLoginAvailable by remember { mutableStateOf(false) }
     var loggedIn by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -73,7 +73,7 @@ private fun PilotApp(api: DmPilotApi) {
             ownerLoginAvailable = available
             if (!available && authMode == "owner") authMode = "customer"
         } catch (_: Exception) {
-            // Keep the owner-login fallback visible if capability detection is unavailable.
+            // Fail closed: show legacy owner login only after the server explicitly enables it.
         }
     }
 
