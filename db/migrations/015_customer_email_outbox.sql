@@ -20,3 +20,6 @@ CREATE TABLE IF NOT EXISTS customer_email_outbox (
 CREATE INDEX IF NOT EXISTS customer_email_outbox_ready_idx
   ON customer_email_outbox (available_at, created_at, id)
   WHERE status IN ('pending', 'sending');
+
+CREATE INDEX IF NOT EXISTS customer_email_outbox_user_purpose_status_idx
+  ON customer_email_outbox (user_id, purpose, status);
