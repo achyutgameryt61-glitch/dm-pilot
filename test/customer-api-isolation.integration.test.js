@@ -17,6 +17,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
   const { getPool, enqueueIncomingInstagramMessage, closePool } = await import('../lib/account-store.js');
   const { registerCustomer, verifyCustomerEmail } = await import('../lib/customer-accounts.js');
   const { saveTenantInstagramAccount } = await import('../lib/tenant-account-store.js');
+  const { processNextCustomerEmailOutboxJob } = await import('../lib/customer-email-outbox.js');
   const previousEmailEnv = {
     appOrigin: process.env.APP_ORIGIN,
     emailFrom: process.env.EMAIL_FROM,
@@ -74,6 +75,15 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
   async function waitForEmailCount(expected) {
     const deadline = Date.now() + 5000;
     while (sentVerificationEmails.length < expected && Date.now() < deadline) {
+      const targets = await pool.query(
+        'SELECT id FROM customer_users WHERE email_normalized = ANY($1::text[])',
+        [[emailA, emailB, newRegistrationEmail, `pending-resend-${suffix}@example.test`]]
+      );
+      if (targets.rowCount) {
+        await processNextCustomerEmailOutboxJob({
+          userIds: targets.rows.map((row) => String(row.id))
+        });
+      }
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     assert.equal(sentVerificationEmails.length, expected, 'expected email delivery was not triggered');
