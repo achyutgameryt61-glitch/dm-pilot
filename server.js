@@ -19,8 +19,9 @@ import { generateInstagramReply } from './lib/ai-reply.js';
 import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from './lib/instagram-send.js';
 import { subscribeInstagramAccountToMessages } from './lib/meta-webhooks.js';
 import { getPool, enqueueIncomingInstagramMessage, failWebhookMessageSend, completeWebhookMessage, getWorkerHeartbeat } from './lib/account-store.js';
-import { registerCustomer, verifyCustomerEmail, authenticateCustomer, getCustomerSessionIdentity, requestCustomerPasswordReset, resetCustomerPassword, requestCustomerEmailVerification, consumeCustomerAuthRateLimit } from './lib/customer-accounts.js';
+import { verifyCustomerEmail, authenticateCustomer, getCustomerSessionIdentity, resetCustomerPassword, consumeCustomerAuthRateLimit } from './lib/customer-accounts.js';
 import { normalizeCustomerEmail, validateCustomerPassword } from './lib/customer-auth.js';
+import { enqueueCustomerEmailRequest } from './lib/customer-email-requests.js';
 import { isCustomerEmailDeliveryConfigured } from './lib/customer-email.js';
 import { listTenantInstagramAccounts, getTenantInstagramAccount, saveTenantInstagramAccount, deactivateTenantInstagramAccount, getTenantAccountSettings, saveTenantAccountSettings, getTenantAccountAnalytics, getTenantInboxMessages, reserveTenantTestReply, canSendTenantTestReply, getTenantAccountAutomationProof } from './lib/tenant-account-store.js';
 
@@ -274,14 +275,20 @@ app.post('/api/customer/register', requireSameOrigin, async (req, res) => {
     return res.status(400).json({ ok: false, error: 'Password must be at least 12 characters.' });
   }
 
-  void registerCustomer({
-    email: normalizedEmail,
-    password: req.body.password,
-    workspaceName: req.body?.workspaceName
-  }).catch((error) => {
-    console.error('Customer registration could not be completed:', error.message);
-  });
-
+  // Persist the encrypted command before acknowledging it. This does not
+  // look up the address, so registered and unregistered addresses follow the
+  // same request path and process restarts cannot lose accepted registrations.
+  try {
+    await enqueueCustomerEmailRequest({
+      purpose: 'register',
+      email: normalizedEmail,
+      password: req.body.password,
+      workspaceName: req.body?.workspaceName
+    });
+  } catch (error) {
+    console.error('Customer registration request could not be stored:', error.message);
+    return res.status(503).json({ ok: false, error: 'Registration is temporarily unavailable. Please try again.' });
+  }
   return res.status(202).json({ ok: true, message: 'If this email can be registered, a verification link will be sent.' });
 });
 app.post('/api/customer/claim-legacy', requireSameOrigin, limitHttpRequests, async (req, res) => {
@@ -312,17 +319,19 @@ app.post('/api/customer/claim-legacy', requireSameOrigin, limitHttpRequests, asy
   }
   if (!legacy.rowCount) return res.status(404).json({ ok: false, error: 'The existing private workspace was not found.' });
 
-  // The owner session is required, but keep the email-existence lookup and
-  // registration writes asynchronous so the response does not reveal whether
-  // this address already belongs to another customer.
-  void registerCustomer({
-    email: normalizedEmail,
-    password: req.body.password,
-    claimLegacyTenantId: String(legacy.rows[0].id)
-  }).catch((error) => {
-    console.error('Legacy workspace claim could not be completed:', error.message);
-  });
-
+  // Store the encrypted claim command before acknowledging it. The worker
+  // performs the customer-email lookup after this generic response.
+  try {
+    await enqueueCustomerEmailRequest({
+      purpose: 'legacy_claim',
+      email: normalizedEmail,
+      password: req.body.password,
+      claimLegacyTenantId: String(legacy.rows[0].id)
+    });
+  } catch (error) {
+    console.error('Legacy workspace claim request could not be stored:', error.message);
+    return res.status(503).json({ ok: false, error: 'Workspace linking is temporarily unavailable. Please try again.' });
+  }
   return res.status(202).json({
     ok: true,
     message: 'If this email can be linked, a verification link will be sent. Verify it, then sign in with your personal customer login.'
@@ -377,10 +386,19 @@ app.post('/api/customer/verification/resend', requireSameOrigin, async (req, res
     return res.status(503).json({ ok: false, error: 'Email verification is temporarily unavailable.' });
   }
   if (!emailLimit.allowed) return res.status(202).json(genericResponse);
-  // Defer both account lookup and delivery so known/unknown addresses do
-  // not produce distinguishable database or email-provider response timing.
-  void requestCustomerEmailVerification(req.body?.email)
-    .catch((error) => console.error('Customer verification resend could not be queued:', error.message));
+  // Persist the same encrypted intake command for known and unknown
+  // addresses; the worker performs the lookup after the generic response.
+  if (normalizedEmail) {
+    try {
+      await enqueueCustomerEmailRequest({
+        purpose: 'verification_resend',
+        email: normalizedEmail
+      });
+    } catch (error) {
+      console.error('Customer verification resend request could not be stored:', error.message);
+      return res.status(503).json({ ok: false, error: 'Email verification is temporarily unavailable. Please try again.' });
+    }
+  }
   return res.status(202).json(genericResponse);
 });
 app.post('/api/customer/login', requireSameOrigin, async (req, res) => {
@@ -440,10 +458,19 @@ app.post('/api/customer/password-reset/request', requireSameOrigin, async (req, 
     res.set('Retry-After', String(emailLimit.retryAfterSeconds));
     return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
   }
-  // Defer account lookup and email delivery until after the generic response,
-  // keeping account existence out of response-body and response-time channels.
-  void requestCustomerPasswordReset(req.body?.email)
-    .catch((error) => console.error('Password reset email could not be queued:', error.message));
+  // Persist the same encrypted intake command for known and unknown
+  // addresses; the worker performs the lookup after this generic response.
+  if (normalizedEmail) {
+    try {
+      await enqueueCustomerEmailRequest({
+        purpose: 'password_reset',
+        email: normalizedEmail
+      });
+    } catch (error) {
+      console.error('Password reset request could not be stored:', error.message);
+      return res.status(503).json({ ok: false, error: 'Password reset is temporarily unavailable. Please try again.' });
+    }
+  }
   return res.json({ ok: true, message: 'If the account exists, a password reset link will be sent.' });
 });
 app.post('/api/customer/password-reset/complete', requireSameOrigin, async (req, res) => {
