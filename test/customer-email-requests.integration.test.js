@@ -13,7 +13,8 @@ test('customer email intake is durably encrypted, recovers expired leases, and a
   process.env.TOKEN_ENCRYPTION_KEY ||= randomBytes(32).toString('hex');
 
   const { getPool, closePool } = await import('../lib/account-store.js');
-  const { registerCustomer } = await import('../lib/customer-accounts.js');
+  const { registerCustomer, requestCustomerEmailVerification, requestCustomerPasswordReset, verifyCustomerEmail } = await import('../lib/customer-accounts.js');
+  const { decryptToken } = await import('../lib/token-crypto.js');
   const {
     enqueueCustomerEmailRequest,
     claimNextCustomerEmailRequest,
@@ -115,6 +116,72 @@ test('customer email intake is durably encrypted, recovers expired leases, and a
     const queuedEmail = JSON.stringify(outbox.rows[0].encrypted_payload);
     assert.ok(!queuedEmail.includes(email));
     assert.match(queuedEmail, /ciphertext/);
+
+    // Verification resend is idempotent if the worker crashes after the
+    // account/token/outbox transaction commits but before intake completion.
+    const resendRequestId = await enqueueCustomerEmailRequest({
+      purpose: 'verification_resend',
+      email
+    });
+    requestIds.push(resendRequestId);
+    assert.ok(await claimNextCustomerEmailRequest({ requestIds: [resendRequestId] }));
+    await requestCustomerEmailVerification(email, { sourceRequestId: resendRequestId });
+    let resendOutbox = await pool.query(
+      'SELECT id, status, encrypted_payload FROM customer_email_outbox WHERE source_request_id = $1',
+      [resendRequestId]
+    );
+    assert.equal(resendOutbox.rowCount, 1);
+    await pool.query(
+      'UPDATE customer_email_requests SET lease_expires_at = NOW() - INTERVAL \'1 second\' WHERE id = $1',
+      [resendRequestId]
+    );
+    assert.equal(await processNextCustomerEmailRequest({ requestIds: [resendRequestId] }), true);
+    resendOutbox = await pool.query(
+      'SELECT id, status, encrypted_payload FROM customer_email_outbox WHERE source_request_id = $1',
+      [resendRequestId]
+    );
+    assert.equal(resendOutbox.rowCount, 1, 'retry must reuse the original verification outbox row');
+    const activeVerificationTokens = await pool.query(
+      `SELECT id FROM customer_auth_tokens
+        WHERE user_id = $1 AND purpose = 'verify_email'
+          AND used_at IS NULL AND expires_at > NOW()`,
+      [userId]
+    );
+    assert.equal(activeVerificationTokens.rowCount, 1, 'retry must not create another active verification link');
+
+    const resendPayload = JSON.parse(decryptToken(resendOutbox.rows[0].encrypted_payload));
+    assert.equal(await verifyCustomerEmail(resendPayload.token), true);
+
+    // Password reset uses the same request-ID idempotency fence.
+    const resetRequestId = await enqueueCustomerEmailRequest({
+      purpose: 'password_reset',
+      email
+    });
+    requestIds.push(resetRequestId);
+    assert.ok(await claimNextCustomerEmailRequest({ requestIds: [resetRequestId] }));
+    await requestCustomerPasswordReset(email, { sourceRequestId: resetRequestId });
+    let resetOutbox = await pool.query(
+      'SELECT id, status, encrypted_payload FROM customer_email_outbox WHERE source_request_id = $1',
+      [resetRequestId]
+    );
+    assert.equal(resetOutbox.rowCount, 1);
+    await pool.query(
+      'UPDATE customer_email_requests SET lease_expires_at = NOW() - INTERVAL \'1 second\' WHERE id = $1',
+      [resetRequestId]
+    );
+    assert.equal(await processNextCustomerEmailRequest({ requestIds: [resetRequestId] }), true);
+    resetOutbox = await pool.query(
+      'SELECT id, status, encrypted_payload FROM customer_email_outbox WHERE source_request_id = $1',
+      [resetRequestId]
+    );
+    assert.equal(resetOutbox.rowCount, 1, 'retry must reuse the original reset outbox row');
+    const activeResetTokens = await pool.query(
+      `SELECT id FROM customer_auth_tokens
+        WHERE user_id = $1 AND purpose = 'password_reset'
+          AND used_at IS NULL AND expires_at > NOW()`,
+      [userId]
+    );
+    assert.equal(activeResetTokens.rowCount, 1, 'retry must not create another active reset link');
 
     // Unknown-address requests are still durably accepted and processed,
     // but they produce no customer or email outbox record.
