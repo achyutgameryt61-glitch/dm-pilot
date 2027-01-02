@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,7 +7,7 @@ plugins {
 }
 // Fail closed in CI and local builds: a runnable tester APK must name its verified staging API explicitly.
 val apiBaseUrl = providers.gradleProperty("DM_PILOT_API_BASE_URL").orElse("https://configure-staging-api.invalid").get()
-val parsedApiBaseUrl = java.net.URI(apiBaseUrl)
+val parsedApiBaseUrl = URI(apiBaseUrl)
 require(
     parsedApiBaseUrl.scheme == "https" &&
         !parsedApiBaseUrl.host.isNullOrBlank() &&
