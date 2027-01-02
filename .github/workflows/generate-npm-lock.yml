@@ -1,0 +1,42 @@
+name: Generate reproducible npm lockfile
+
+on:
+  push:
+    branches:
+      - security/tenant-account-isolation
+    paths:
+      - .github/workflows/generate-npm-lock.yml
+
+permissions:
+  contents: write
+
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 20
+      - name: Generate lockfile without running dependency scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund --lockfile-version=3
+      - name: Verify clean installation against the generated lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Commit the generated lockfile
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "package-lock.json already matches package.json."
+            exit 0
+          fi
+          git commit -m "Add reproducible npm dependency lockfile"
+          git push origin "HEAD:refs/heads/${BRANCH_NAME}"
