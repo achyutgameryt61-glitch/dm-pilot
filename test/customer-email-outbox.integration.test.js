@@ -119,7 +119,7 @@ test('customer email outbox encrypts payloads, retries transient failures and re
     assert.equal(providerCalls[1].idempotencyKey, providerCalls[0].idempotencyKey);
 
     const delivered = await pool.query(
-      `SELECT status, attempts, sent_at, lease_expires_at
+      `SELECT status, attempts, sent_at, lease_expires_at, encrypted_payload
          FROM customer_email_outbox WHERE id = $1`,
       [initial.rows[0].id]
     );
@@ -127,6 +127,7 @@ test('customer email outbox encrypts payloads, retries transient failures and re
     assert.equal(Number(delivered.rows[0].attempts), 4);
     assert.ok(delivered.rows[0].sent_at);
     assert.equal(delivered.rows[0].lease_expires_at, null);
+    assert.deepEqual(delivered.rows[0].encrypted_payload, {}, 'sent outbox payload is erased');
     exhaustedRegistration = await registerCustomer({
       email: `outbox-exhausted-${randomUUID()}@example.test`,
       password
@@ -148,11 +149,12 @@ test('customer email outbox encrypts payloads, retries transient failures and re
       false
     );
     const exhaustedState = await pool.query(
-      'SELECT status, last_error_code FROM customer_email_outbox WHERE id = $1',
+      'SELECT status, last_error_code, encrypted_payload FROM customer_email_outbox WHERE id = $1',
       [exhaustedJob.rows[0].id]
     );
     assert.equal(exhaustedState.rows[0].status, 'failed');
     assert.equal(exhaustedState.rows[0].last_error_code, 'retry_attempts_exhausted');
+    assert.deepEqual(exhaustedState.rows[0].encrypted_payload, {}, 'exhausted payload is erased');
     assert.equal(providerCalls.length, 2, 'exhausted jobs must not call the provider again');
   } finally {
     globalThis.fetch = previous.fetch;
