@@ -5,12 +5,12 @@ import { getVerifiedWebhookChallenge } from '../lib/meta-webhook-verification.js
 const valid = {
   mode: 'subscribe',
   token: 'private-verify-token',
-  challenge: 'challenge-123',
+  challenge: '123456789',
   verifyToken: 'private-verify-token'
 };
 
 test('accepts a valid Meta webhook subscription handshake', () => {
-  assert.equal(getVerifiedWebhookChallenge(valid), 'challenge-123');
+  assert.equal(getVerifiedWebhookChallenge(valid), '123456789');
 });
 
 test('rejects a missing server verification token', () => {
@@ -24,6 +24,8 @@ test('rejects missing or mismatched request values', () => {
   assert.equal(getVerifiedWebhookChallenge({ ...valid, mode: 'unsubscribe' }), null);
   assert.equal(getVerifiedWebhookChallenge({ ...valid, token: 'wrong-token' }), null);
   assert.equal(getVerifiedWebhookChallenge({ ...valid, token: 'x' }), null);
+  assert.equal(getVerifiedWebhookChallenge({ ...valid, challenge: '<script>alert(1)</script>' }), null);
+  assert.equal(getVerifiedWebhookChallenge({ ...valid, challenge: '1'.repeat(257) }), null);
 });
 
 test('webhook challenge route always returns an explicitly non-HTML content type', async () => {
