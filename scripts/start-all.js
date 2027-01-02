@@ -1,4 +1,6 @@
+import 'dotenv/config';
 import { spawn } from 'node:child_process';
+import { getMissingWorkerEnvironment } from '../lib/worker-config.js';
 
 const children = new Map();
 let stopping = false;
@@ -58,6 +60,12 @@ async function shutdown(exitCode = 0) {
 process.on('SIGTERM', () => void shutdown(0));
 process.on('SIGINT', () => void shutdown(0));
 
-console.log('Starting DM Pilot web service and background worker in one Render service.');
+console.log('Starting DM Pilot web service.');
 startChild('server', ['server.js']);
-startChild('worker', ['scripts/worker.js']);
+const workerMissing = getMissingWorkerEnvironment();
+if (workerMissing.length) {
+  console.warn(`DM Pilot background worker not started; missing configuration: ${workerMissing.join(', ')}. Add these values and restart the service when ready.`);
+} else {
+  console.log('Starting DM Pilot background worker.');
+  startChild('worker', ['scripts/worker.js']);
+}
