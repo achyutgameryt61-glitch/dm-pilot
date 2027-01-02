@@ -22,7 +22,7 @@ test('shared PostgreSQL HTTP limiter protects API routes and returns Retry-After
   process.env.APP_ORIGIN = origin;
   // Give this run a unique client bucket so retries and parallel CI jobs do
   // not inherit another run's counter.
-  const forwardedIp = `198.51.100.${(randomBytes(1)[0] % 254) + 1}`;
+  const forwardedIp = `2001:db8::${randomBytes(4).toString('hex')}`;
 
   async function getStatus() {
     return fetch(`${origin}/api/customer/status`, {
