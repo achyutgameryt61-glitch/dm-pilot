@@ -194,10 +194,81 @@ private fun InboxScreen(messages: List<InboxMessage>) {
 
 @Composable
 private fun AnalyticsScreen(data: AnalyticsSummary?) {
-    Text("Analytics", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(12.dp))
-    StatCard("Messages received", data?.received?.toString() ?: "—", Modifier.fillMaxWidth())
-    StatCard("Replies confirmed", data?.replied?.toString() ?: "—", Modifier.fillMaxWidth())
+    val received = data?.received?.coerceAtLeast(0) ?: 0
+    val replied = data?.replied?.coerceAtLeast(0) ?: 0
+    val total = maxOf(received, replied, 1)
+    val replyRate = if (received > 0) ((replied.toFloat() / received.toFloat()) * 100f).coerceIn(0f, 100f) else 0f
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("PERFORMANCE OVERVIEW", color = VioletBright, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                Text("Analytics", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                Text("A snapshot of your DM activity", color = Muted, fontSize = 12.sp)
+            }
+            Box(Modifier.size(46.dp).background(Brush.linearGradient(listOf(Color(0xFF493477), Color(0xFF211B36))), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Analytics, contentDescription = null, tint = VioletBright, modifier = Modifier.size(24.dp))
+            }
+        }
+        PanelCard {
+            Text("REPLY PERFORMANCE", color = VioletBright, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(if (data == null) "—" else "%.1f%%".format(java.util.Locale.US, replyRate), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Replies / messages received", color = Muted, fontSize = 11.sp)
+                }
+                Box(Modifier.background(Color(0xFF242039), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 7.dp)) {
+                    Text(if (data == null) "Waiting for data" else if (received == 0) "No messages yet" else "Reply ratio", color = VioletBright, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Spacer(Modifier.height(5.dp))
+            Box(Modifier.fillMaxWidth().height(10.dp).background(Color(0xFF29263A), RoundedCornerShape(20.dp))) {
+                Box(Modifier.fillMaxWidth(if (data == null) 0f else replyRate / 100f).fillMaxHeight().background(Brush.horizontalGradient(listOf(Violet, Color(0xFFC5A8FF))), RoundedCornerShape(20.dp)))
+            }
+            Text("Based on the totals currently reported by DM Pilot.", color = Muted, fontSize = 10.sp)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AnalyticsMetric("MESSAGES", if (data == null) "—" else received.toString(), "Received", VioletBright, Modifier.weight(1f))
+            AnalyticsMetric("REPLIES", if (data == null) "—" else replied.toString(), "Confirmed", Color(0xFF72D6A0), Modifier.weight(1f))
+        }
+        PanelCard {
+            Text("ACTIVITY COMPARISON", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 0.5.sp)
+            Text("Received messages vs confirmed replies", color = Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(8.dp))
+            AnalyticsBar("Messages received", received, total, VioletBright)
+            AnalyticsBar("Replies confirmed", replied, total, Color(0xFF72D6A0))
+            Text("Bars use the same scale so the two totals are easy to compare.", color = Muted, fontSize = 10.sp)
+        }
+        PanelCard {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Box(Modifier.size(8.dp).background(if (data == null) Muted else Color(0xFF72D6A0), RoundedCornerShape(50)))
+                Text("DATA STATUS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+            }
+            Text(if (data == null) "Analytics could not be loaded. Pull Refresh to try again." else "Live totals loaded from your connected DM Pilot account.", color = Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun AnalyticsMetric(title: String, value: String, subtitle: String, accent: Color, modifier: Modifier = Modifier) {
+    PanelCard(modifier) {
+        Box(Modifier.size(7.dp).background(accent, RoundedCornerShape(50)))
+        Text(title, color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Text(value, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+        Text(subtitle, color = Muted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun AnalyticsBar(label: String, value: Int, maximum: Int, accent: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = Color(0xFFD9D7E3), fontSize = 11.sp)
+            Text(value.toString(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        Box(Modifier.fillMaxWidth().height(12.dp).background(Color(0xFF29263A), RoundedCornerShape(20.dp))) {
+            Box(Modifier.fillMaxWidth((value.toFloat() / maximum.toFloat()).coerceIn(0f, 1f)).fillMaxHeight().background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.65f), accent)), RoundedCornerShape(20.dp)))
+        }
+    }
 }
 
 @Composable
