@@ -80,24 +80,24 @@ test('every browser mutation route has explicit CSRF protection and OAuth callba
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../server.js', import.meta.url), 'utf8');
 
-  const mutationRoutes = [...source.matchAll(
+    /app\.(?:post|put|patch|delete)\(['"]([^'"]+)['"],([^\n]*)/g
     /app\\.(?:post|put|patch|delete)\\(['"]([^'"]+)['"],([^\\n]*)/g
   )];
   assert.ok(mutationRoutes.length >= 15, 'expected all application mutation routes to be covered');
 
   for (const [, route, middleware] of mutationRoutes) {
     if (route === '/webhook') {
-      assert.match(source, /app\\.post\\('\/webhook',[\\s\\S]*?if \\(!validWebhookSignature\\(req\\)\\)/);
+      assert.match(source, /app\.post\('\/webhook',[\s\S]*?if \(!validWebhookSignature\(req\)\)/);
     } else {
       assert.match(middleware, /requireSameOrigin/, `${route} must enforce same-origin protection`);
     }
   }
 
   assert.match(source, /cookie:\\s*\\{[\\s\\S]*?httpOnly:\\s*true[\\s\\S]*?sameSite:\\s*'lax'[\\s\\S]*?secure:\\s*isProduction/);
-  assert.match(source, /app\\.get\\('\/auth\/meta', limitHttpRequests, requireSameOrigin/);
+  assert.match(source, /app\.get\('\/auth\/meta', limitHttpRequests, requireSameOrigin/);
 
   const callbackStart = source.indexOf("app.get('/auth/meta/callback'");
-  const callbackEnd = source.indexOf("\\n});", callbackStart);
+  const callbackEnd = source.indexOf("\n});", callbackStart);
   assert.ok(callbackStart >= 0 && callbackEnd > callbackStart);
   const callback = source.slice(callbackStart, callbackEnd);
   const stateCheck = callback.indexOf('isValidOAuthState(req.session.oauthState, returnedState)');
@@ -106,5 +106,5 @@ test('every browser mutation route has explicit CSRF protection and OAuth callba
   const codeExchange = callback.indexOf('exchangeUnifiedLoginCode(');
   assert.ok(stateCheck >= 0 && stateCheck < consumeState);
   assert.ok(consumeState < providerError && providerError < codeExchange);
-  assert.match(callback, /isValidOAuthState\\(req\\.session\\.oauthState, returnedState\\)/);
+  assert.match(callback, /isValidOAuthState\(req\.session\.oauthState, returnedState\)/);
 });
