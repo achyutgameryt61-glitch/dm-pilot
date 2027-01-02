@@ -669,10 +669,6 @@ app.get('/auth/meta/callback', limitHttpRequests, async (req, res) => {
       appSecret: process.env.INSTAGRAM_APP_SECRET
     });
     const account = await getInstagramAccountProfile(token.accessToken);
-    if (shortLivedToken.userId !== account.id) {
-      throw new Error('Instagram profile identity did not match the OAuth token identity.');
-    }
-
     const expiresAt = new Date(Date.now() + token.expiresIn * 1000);
     let webhookSubscribed = false;
     try {

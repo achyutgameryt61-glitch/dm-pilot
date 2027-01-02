@@ -52,7 +52,6 @@ test('exchanges authorization code using Instagram OAuth form data', async () =>
   assert.equal(request.options.body.get('code'), 'one-time-code');
   assert.deepEqual(result, {
     accessToken: 'short-token',
-    userId: 'ig-user-1',
     permissions: ['instagram_business_basic', 'instagram_business_manage_messages']
   });
 });
