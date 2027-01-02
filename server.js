@@ -74,6 +74,7 @@ const sessionStore = process.env.DATABASE_URL
 // before handling any provider response. The cookie is HttpOnly, SameSite=Lax,
 // and Secure in production. CodeQL does not model these custom guards.
 // codeql[js/missing-token-validation]
+
 app.use(session({
   ...(sessionStore ? { store: sessionStore } : {}),
   name: 'dm_pilot.sid',
@@ -637,6 +638,7 @@ app.get('/auth/meta/callback', limitHttpRequests, async (req, res) => {
     // exchange remains the final authorization step; this branch rejects
     // malformed/missing provider input rather than bypassing that check.
     // codeql[js/user-controlled-bypass]
+
     if (!authorizationCode) {
       return res.status(400).send('Login was not completed or the authorization code was invalid.');
     }
