@@ -51,7 +51,7 @@ jobs:
           TOKEN_ENCRYPTION_KEY="$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')"
           echo "TOKEN_ENCRYPTION_KEY=$TOKEN_ENCRYPTION_KEY" >> "$GITHUB_ENV"
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Check JavaScript syntax
