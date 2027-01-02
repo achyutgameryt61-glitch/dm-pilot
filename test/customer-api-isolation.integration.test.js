@@ -99,6 +99,13 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.equal(userB.created, true);
     assert.equal(await verifyCustomerEmail(userA.verificationToken), true);
     assert.equal(await verifyCustomerEmail(userB.verificationToken), true);
+    const completedVerificationJobs = await pool.query(
+      `SELECT status FROM customer_email_outbox
+        WHERE user_id = ANY($1::bigint[])`,
+      [[userA.userId, userB.userId]]
+    );
+    assert.equal(completedVerificationJobs.rowCount, 2);
+    assert.ok(completedVerificationJobs.rows.every((row) => row.status === 'cancelled'));
 
     const accountA = await saveTenantInstagramAccount({
       tenantId: userA.tenantId,
@@ -239,6 +246,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.deepEqual(existingRegistration.data, newRegistration.data);
     await waitForEmailCount(1);
     assert.equal(sentVerificationEmails[0].body.subject, 'Verify your DM Pilot account');
+    assert.ok(sentVerificationEmails[0].options.headers['Idempotency-Key']);
     assert.match(sentVerificationEmails[0].body.text, /#verify=/);
     const createdRegistration = await pool.query(
       `SELECT u.id, m.tenant_id
@@ -267,7 +275,31 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.equal(resendResponse.response.status, 202);
     assert.equal(unknownResendResponse.response.status, 202);
     assert.deepEqual(resendResponse.data, unknownResendResponse.data);
+
+    // Wait for the resend transaction to cancel the original queued token and
+    // atomically enqueue its replacement before the test worker drains mail.
+    const resendQueueDeadline = Date.now() + 5000;
+    let resendQueueRows;
+    while (Date.now() < resendQueueDeadline) {
+      resendQueueRows = await pool.query(
+        `SELECT status FROM customer_email_outbox
+          WHERE user_id = $1 ORDER BY id`,
+        [pendingResendUser.userId]
+      );
+      if (resendQueueRows.rowCount === 2 &&
+          resendQueueRows.rows[0].status === 'cancelled' &&
+          resendQueueRows.rows[1].status === 'pending') break;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(resendQueueRows.rowCount, 2);
+    assert.deepEqual(resendQueueRows.rows.map((row) => row.status), ['cancelled', 'pending']);
     await waitForEmailCount(2);
+    resendQueueRows = await pool.query(
+      `SELECT status FROM customer_email_outbox
+        WHERE user_id = $1 ORDER BY id`,
+      [pendingResendUser.userId]
+    );
+    assert.deepEqual(resendQueueRows.rows.map((row) => row.status), ['cancelled', 'sent']);
     assert.equal(sentVerificationEmails[1].url, 'https://api.resend.com/emails');
     assert.match(sentVerificationEmails[1].body.text, /#verify=/);
     assert.doesNotMatch(sentVerificationEmails[1].body.text, /\?verify=/);
@@ -287,6 +319,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.deepEqual(resetResponse.data, unknownResetResponse.data);
     await waitForEmailCount(3);
     assert.equal(sentVerificationEmails[2].body.subject, 'Reset your DM Pilot password');
+    assert.ok(sentVerificationEmails[2].options.headers['Idempotency-Key']);
     assert.match(sentVerificationEmails[2].body.text, /#reset=/);
     assert.doesNotMatch(sentVerificationEmails[2].body.text, /\?reset=/);
   } finally {
