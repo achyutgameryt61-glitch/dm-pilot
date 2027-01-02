@@ -53,7 +53,7 @@ Copy `.env.example` to `.env` and configure:
 Do not commit real secrets or share them in chat, screenshots, or source files.
 
 ## Setup
-1. Install dependencies: `npm install`.
+1. Install the exact locked dependencies: `npm ci`.
 2. Apply the database schema: `npm run db:migrate`.
 3. Start DM Pilot with `npm start`. The start supervisor launches the web server and, when configured, separate AI and customer-email outbox workers as child processes in the same service. The email worker can be started alone with `npm run start:email-worker`.
 4. Open the app over HTTPS and use the connect flow.
