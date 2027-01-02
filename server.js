@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { isValidAppOwnerPasswordHash, verifyAppOwnerPassword, createLoginAttemptLimiter, regenerateSessionPreservingOwnerAuth } from './lib/app-owner-auth.js';
 import express from 'express';
 import session from 'express-session';
+import { RateLimiterMemory, RateLimiterPostgres } from 'rate-limiter-flexible';
 import connectPgSimple from 'connect-pg-simple';
 import { verifyMetaSignature } from './lib/webhook-security.js';
 import { getVerifiedWebhookChallenge } from './lib/meta-webhook-verification.js';
@@ -81,6 +82,57 @@ app.use(session({
   }
 }));
 app.use(express.static('public'));
+
+// A shared per-IP request budget protects every customer API and Meta OAuth
+// route before its handler can perform database, authorization, or provider
+// work. In production the counter is PostgreSQL-backed and shared across
+// service instances; the in-memory fallback is only for local runs without a DB.
+// Existing narrower customer-auth and AI-action limits remain in force.
+const testHttpLimitPoints = process.env.NODE_ENV === 'test'
+  ? Number.parseInt(process.env.DM_PILOT_TEST_HTTP_RATE_LIMIT_POINTS || '240', 10)
+  : 240;
+const httpRateLimitPoints = Number.isSafeInteger(testHttpLimitPoints) &&
+  testHttpLimitPoints >= 1 && testHttpLimitPoints <= 1000
+  ? testHttpLimitPoints
+  : 240;
+let httpRateLimiter;
+let httpRateLimiterReady = Promise.resolve(null);
+if (process.env.DATABASE_URL) {
+  httpRateLimiterReady = new Promise((resolve) => {
+    httpRateLimiter = new RateLimiterPostgres({
+      storeClient: getPool(),
+      points: httpRateLimitPoints,
+      duration: 60,
+      keyPrefix: 'dm_pilot_http_requests',
+      tableName: 'dm_pilot_http_rate_limits'
+    }, (error) => resolve(error || null));
+  });
+} else {
+  httpRateLimiter = new RateLimiterMemory({
+    points: httpRateLimitPoints,
+    duration: 60
+  });
+}
+
+async function limitHttpRequests(req, res, next) {
+  try {
+    const setupError = await httpRateLimiterReady;
+    if (setupError) throw setupError;
+    await httpRateLimiter.consume(req.ip || 'unknown');
+    return next();
+  } catch (result) {
+    if (result instanceof Error) {
+      console.error('Shared HTTP rate limiter unavailable:', result.message);
+      return res.status(503).json({ ok: false, error: 'Request throttling is temporarily unavailable.' });
+    }
+    const retryAfterSeconds = Math.max(1, Math.ceil(Number(result?.msBeforeNext || 0) / 1000));
+    res.set('Retry-After', String(retryAfterSeconds));
+    return res.status(429).json({ ok: false, error: 'Too many requests. Please wait before trying again.' });
+  }
+}
+
+app.use('/api', limitHttpRequests);
+app.use('/auth', limitHttpRequests);
 
 const required = [
   'META_APP_ID', 'META_APP_SECRET', 'META_CONFIG_ID',
