@@ -33,6 +33,7 @@ test('manual reply reservation and final gate require an active tenant and activ
     assert.match(implementation, /tenant\.status = 'active'/i);
     assert.match(implementation, /account\.is_active = TRUE/i);
     assert.match(implementation, /account\.tenant_id = inbox\.tenant_id/i);
+    assert.match(implementation, /account\.token_expires_at IS NULL OR account\.token_expires_at > NOW\(\)/i);
   }
   assert.match(finalGate, /inbox\.status = 'sending'/i);
   assert.match(finalGate, /inbox\.attempts = \$4/i);
@@ -49,4 +50,5 @@ test('automatic worker final send reservation also requires an active workspace'
   assert.match(implementation, /tenant\.status = 'active'/i);
   assert.match(implementation, /account\.tenant_id = inbox\.tenant_id/i);
   assert.match(implementation, /settings\.automation_enabled = TRUE/i);
+  assert.match(implementation, /account\.token_expires_at IS NULL OR account\.token_expires_at > NOW\(\)/i);
 });
