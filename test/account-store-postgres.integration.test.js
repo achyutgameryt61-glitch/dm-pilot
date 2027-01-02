@@ -422,6 +422,11 @@ test('long-lived Instagram token refresh uses an exclusive lease and stores the 
       tokenExpiresAt: newExpiry,
       leaseExpiresAt: claim.leaseExpiresAt
     }), false, 'a stale worker must not complete after another worker owns the lease');
+    assert.equal(await releaseInstagramTokenRefresh({
+      accountId: claim.id,
+      tenantId: claim.tenantId,
+      leaseExpiresAt: claim.leaseExpiresAt
+    }), false, 'a stale worker must not release another worker lease');
     assert.equal(await completeInstagramTokenRefresh({
       accountId: replacement.id,
       tenantId: replacement.tenantId,

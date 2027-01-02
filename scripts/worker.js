@@ -24,7 +24,7 @@ validateMetaGraphVersion(process.env.INSTAGRAM_GRAPH_VERSION || 'v27.0');
 const pollMs = readBoundedInteger(process.env.WORKER_POLL_MS, { fallback: 3000, min: 1000, max: 60000, name: 'WORKER_POLL_MS' });
 const maxAttempts = readBoundedInteger(process.env.WORKER_MAX_ATTEMPTS, { fallback: 5, min: 1, max: 10, name: 'WORKER_MAX_ATTEMPTS' });
 const RECOVERY_SWEEP_INTERVAL_MS = 60_000;
-const TOKEN_REFRESH_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const TOKEN_REFRESH_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 let lastRecoverySweepAt = 0;
 let lastTokenRefreshSweepAt = 0;
 let stopping = false;
