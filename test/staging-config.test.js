@@ -74,6 +74,11 @@ test('rejects the existing single-owner production origin and mismatched OAuth c
   env.INSTAGRAM_REDIRECT_URI = 'https://dm-pilot-wlb4.onrender.com/auth/meta/callback';
   assert.ok(validateStagingEnvironment(env).errors.some((message) => message.includes('existing single-owner production service')));
 
+  const trailingDot = validStagingEnvironment();
+  trailingDot.APP_ORIGIN = 'https://dm-pilot-wlb4.onrender.com./';
+  trailingDot.INSTAGRAM_REDIRECT_URI = 'https://dm-pilot-wlb4.onrender.com./auth/meta/callback';
+  assert.ok(validateStagingEnvironment(trailingDot).errors.some((message) => message.includes('existing single-owner production service')));
+
   const other = validStagingEnvironment();
   other.INSTAGRAM_REDIRECT_URI = 'https://wrong.example/auth/meta/callback';
   assert.ok(validateStagingEnvironment(other).errors.some((message) => message.includes('INSTAGRAM_REDIRECT_URI')));
