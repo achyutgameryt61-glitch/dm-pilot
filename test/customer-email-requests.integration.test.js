@@ -71,7 +71,7 @@ test('customer email intake is durably encrypted, recovers expired leases, and a
       [requestId]
     );
 
-    assert.equal(await processNextCustomerEmailRequest(), true);
+    assert.equal(await processNextCustomerEmailRequest({ requestIds: [requestId] }), true);
     const finished = await pool.query(
       'SELECT status, attempts, encrypted_payload FROM customer_email_requests WHERE id = $1',
       [requestId]
@@ -112,7 +112,7 @@ test('customer email intake is durably encrypted, recovers expired leases, and a
       email: unknownEmail
     });
     requestIds.push(unknownRequestId);
-    assert.equal(await processNextCustomerEmailRequest(), true);
+    assert.equal(await processNextCustomerEmailRequest({ requestIds: [unknownRequestId] }), true);
     const unknownResult = await pool.query(
       'SELECT status, encrypted_payload FROM customer_email_requests WHERE id = $1',
       [unknownRequestId]
@@ -138,7 +138,7 @@ test('customer email intake is durably encrypted, recovers expired leases, and a
         WHERE id = $1`,
       [exhaustedId]
     );
-    assert.equal(await processNextCustomerEmailRequest(), false);
+    assert.equal(await processNextCustomerEmailRequest({ requestIds: [exhaustedId] }), false);
     const exhausted = await pool.query(
       'SELECT status, last_error_code, encrypted_payload FROM customer_email_requests WHERE id = $1',
       [exhaustedId]
