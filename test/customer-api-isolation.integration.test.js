@@ -410,6 +410,7 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     if (userA?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [userA.tenantId]);
     if (userB?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [userB.tenantId]);
     if (pendingResendUser?.tenantId) await pool.query('DELETE FROM tenants WHERE id = $1', [pendingResendUser.tenantId]);
+    await pool.query('DELETE FROM customer_email_requests WHERE request_key = ANY($1::text[])', [customerEmailRequestKeys]);
     globalThis.fetch = originalFetch;
     if (previousEmailEnv.appOrigin === undefined) delete process.env.APP_ORIGIN; else process.env.APP_ORIGIN = previousEmailEnv.appOrigin;
     if (previousEmailEnv.emailFrom === undefined) delete process.env.EMAIL_FROM; else process.env.EMAIL_FROM = previousEmailEnv.emailFrom;
