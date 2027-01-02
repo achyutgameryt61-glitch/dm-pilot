@@ -60,6 +60,7 @@ test('requires strong session and token-encryption keys', () => {
 test('rejects the existing single-owner production origin and mismatched OAuth callback', () => {
   const env = validStagingEnvironment();
   env.APP_ORIGIN = 'https://dm-pilot-wlb4.onrender.com';
+  env.APP_ORIGIN = 'https://dm-pilot-wlb4.onrender.com/';
   env.INSTAGRAM_REDIRECT_URI = 'https://dm-pilot-wlb4.onrender.com/auth/meta/callback';
   assert.ok(validateStagingEnvironment(env).errors.some((message) => message.includes('existing single-owner production service')));
 
