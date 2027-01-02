@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - 'android/**'
+      - 'core/**'
   pull_request:
     paths:
       - 'android-native/**'
