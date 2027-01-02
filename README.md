@@ -35,7 +35,7 @@ Copy `.env.example` to `.env` and configure:
 - `INSTAGRAM_REDIRECT_URI`: exact OAuth callback URL `https://YOUR_HOST/auth/meta/callback`; register this exact URI in Instagram Business Login settings. In production it must match `APP_ORIGIN` plus `/auth/meta/callback`.
 - `INSTAGRAM_GRAPH_VERSION`: supported Instagram Graph version in strict `vNN.N` form (default `v27.0`).
 - `APP_ORIGIN`: exact public origin (for example `https://YOUR_HOST`, no path); HTTPS-only in production.
-- `META_VERIFY_TOKEN`: private random string configured in the Instagram Webhooks product for GET endpoint verification.
+- `META_VERIFY_TOKEN`: private random string of at least 32 characters configured in the Instagram Webhooks product for GET endpoint verification.
 - `DATABASE_URL`: PostgreSQL connection string. TLS certificate verification is enabled by default; use `DATABASE_SSL=disable` only for a trusted local connection.
 - `DB_POOL_MAX`: maximum simultaneous PostgreSQL connections per running process (default `5`, allowed `1`–`20`). The web server and each worker have separate pools.
 - `TOKEN_ENCRYPTION_KEY`: exactly 64 hexadecimal characters (32 random bytes). Keep it secret and backed up; losing it makes stored Instagram access tokens and encrypted email queue data unreadable.
