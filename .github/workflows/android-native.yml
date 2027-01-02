@@ -46,20 +46,22 @@ jobs:
         working-directory: android-native
         shell: bash
         run: |
-          set +e
-          output="$(gradle --no-daemon --console=plain -PDM_PILOT_API_BASE_URL=https://dm-pilot-wlb4.onrender.com tasks 2>&1)"
-          status=$?
-          set -e
-          if [[ "$status" -eq 0 ]]; then
-            echo "The tenant Android build unexpectedly accepted the live single-owner production origin."
-            exit 1
-          fi
-          if ! grep -Fq "Tenant tester builds must not target the existing single-owner production service." <<< "$output"; then
-            printf '%s\n' "$output"
-            echo "Gradle failed, but not for the expected production-origin safety guard."
-            exit 1
-          fi
-          echo "Confirmed: the tenant Android build rejects the live production origin."
+          for production_origin in "https://dm-pilot-wlb4.onrender.com" "https://dm-pilot-wlb4.onrender.com."; do
+            set +e
+            output="$(gradle --no-daemon --console=plain -PDM_PILOT_API_BASE_URL="$production_origin" tasks 2>&1)"
+            status=$?
+            set -e
+            if [[ "$status" -eq 0 ]]; then
+              echo "The tenant Android build unexpectedly accepted a live single-owner production origin."
+              exit 1
+            fi
+            if ! grep -Fq "Tenant tester builds must not target the existing single-owner production service." <<< "$output"; then
+              printf '%s\n' "$output"
+              echo "Gradle failed, but not for the expected production-origin safety guard."
+              exit 1
+            fi
+          done
+          echo "Confirmed: the tenant Android build rejects the live production hostname, including its trailing-dot form."
       - name: Test, lint, and build debug and release variants
         working-directory: android-native
         env:
