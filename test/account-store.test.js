@@ -156,7 +156,7 @@ test('native account discovery returns only active account IDs and usernames', a
 
 test('native account discovery and selection remain behind workspace auth and same-origin checks', async () => {
   const source = await readFile(new URL('../server.js', import.meta.url), 'utf8');
-  assert.match(source, /app\.use\('\/api', requireWorkspaceAuth\)/);
+  assert.match(source, /app\.use\('\/api', limitHttpRequests, requireWorkspaceAuth\)/);
   assert.match(source, /app\.get\('\/api\/accounts\/available', requireSameOrigin/);
   assert.match(source, /app\.post\('\/api\/accounts\/select', requireSameOrigin/);
   const start = source.indexOf("app.post('/api/accounts/select'");
