@@ -24,11 +24,12 @@ test('customer email outbox encrypts payloads, retries transient failures and re
 
   const { getPool, closePool } = await import('../lib/account-store.js');
   const { registerCustomer } = await import('../lib/customer-accounts.js');
-  const { processNextCustomerEmailOutboxJob } = await import('../lib/customer-email-outbox.js');
+  const { claimNextCustomerEmailOutboxJob, processNextCustomerEmailOutboxJob } = await import('../lib/customer-email-outbox.js');
   const pool = getPool();
   const email = `outbox-${randomUUID()}@example.test`;
   const password = 'outbox-integration-password-123';
   let registration;
+  let exhaustedRegistration;
   const providerCalls = [];
 
   globalThis.fetch = async (url, options = {}) => {
@@ -66,6 +67,28 @@ test('customer email outbox encrypts payloads, retries transient failures and re
     assert.ok(!storedPayload.includes(registration.verificationToken), 'one-time token must be encrypted at rest');
     assert.match(storedPayload, /ciphertext/);
 
+    // Simulate two worker crashes after claiming the message but before
+    // reaching Resend. Once each lease expires, another worker must reclaim
+    // the same row with a higher fenced attempt number.
+    const firstLease = await claimNextCustomerEmailOutboxJob({
+      userIds: [registration.userId]
+    });
+    assert.equal(firstLease.id, String(initial.rows[0].id));
+    assert.equal(firstLease.attempt, 1);
+    await pool.query(
+      'UPDATE customer_email_outbox SET lease_expires_at = NOW() - INTERVAL \'1 second\' WHERE id = $1',
+      [initial.rows[0].id]
+    );
+    const recoveredLease = await claimNextCustomerEmailOutboxJob({
+      userIds: [registration.userId]
+    });
+    assert.equal(recoveredLease.id, firstLease.id);
+    assert.equal(recoveredLease.attempt, 2);
+    await pool.query(
+      'UPDATE customer_email_outbox SET lease_expires_at = NOW() - INTERVAL \'1 second\' WHERE id = $1',
+      [initial.rows[0].id]
+    );
+
     assert.equal(
       await processNextCustomerEmailOutboxJob({ userIds: [registration.userId] }),
       true
@@ -81,7 +104,7 @@ test('customer email outbox encrypts payloads, retries transient failures and re
       [initial.rows[0].id]
     );
     assert.equal(afterFailure.rows[0].status, 'pending');
-    assert.equal(Number(afterFailure.rows[0].attempts), 1);
+    assert.equal(Number(afterFailure.rows[0].attempts), 3);
     assert.equal(afterFailure.rows[0].last_error_code, 'provider_503');
 
     await pool.query(
@@ -101,11 +124,44 @@ test('customer email outbox encrypts payloads, retries transient failures and re
       [initial.rows[0].id]
     );
     assert.equal(delivered.rows[0].status, 'sent');
-    assert.equal(Number(delivered.rows[0].attempts), 2);
+    assert.equal(Number(delivered.rows[0].attempts), 4);
     assert.ok(delivered.rows[0].sent_at);
     assert.equal(delivered.rows[0].lease_expires_at, null);
+    exhaustedRegistration = await registerCustomer({
+      email: `outbox-exhausted-${randomUUID()}@example.test`,
+      password
+    });
+    assert.equal(exhaustedRegistration.created, true);
+    const exhaustedJob = await pool.query(
+      'SELECT id FROM customer_email_outbox WHERE user_id = $1',
+      [exhaustedRegistration.userId]
+    );
+    assert.equal(exhaustedJob.rowCount, 1);
+    await pool.query(
+      `UPDATE customer_email_outbox
+          SET attempts = 8, available_at = NOW() - INTERVAL '1 second'
+        WHERE id = $1`,
+      [exhaustedJob.rows[0].id]
+    );
+    assert.equal(
+      await processNextCustomerEmailOutboxJob({ userIds: [exhaustedRegistration.userId] }),
+      false
+    );
+    const exhaustedState = await pool.query(
+      'SELECT status, last_error_code FROM customer_email_outbox WHERE id = $1',
+      [exhaustedJob.rows[0].id]
+    );
+    assert.equal(exhaustedState.rows[0].status, 'failed');
+    assert.equal(exhaustedState.rows[0].last_error_code, 'retry_attempts_exhausted');
+    assert.equal(providerCalls.length, 2, 'exhausted jobs must not call the provider again');
   } finally {
     globalThis.fetch = previous.fetch;
+    if (exhaustedRegistration?.userId) {
+      await pool.query('DELETE FROM customer_users WHERE id = $1', [exhaustedRegistration.userId]).catch(() => {});
+    }
+    if (exhaustedRegistration?.tenantId) {
+      await pool.query('DELETE FROM tenants WHERE id = $1', [exhaustedRegistration.tenantId]).catch(() => {});
+    }
     if (registration?.userId) {
       await pool.query('DELETE FROM customer_users WHERE id = $1', [registration.userId]).catch(() => {});
     }
