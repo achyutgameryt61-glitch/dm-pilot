@@ -389,8 +389,9 @@ private fun HomeScreen(
         Text("Connection", color = Color.White, fontWeight = FontWeight.SemiBold)
         Text(
             when {
-                status?.connected == true -> "Instagram account connected"
                 loading && status == null -> "Checking Instagram connection…"
+                status == null -> "Connection status is unavailable. Check your connection and tap Refresh."
+                status.connected -> "Instagram account connected"
                 accounts.isNotEmpty() -> "Choose an Instagram account for this app session."
                 else -> "No Instagram account is connected to this workspace."
             },
@@ -405,7 +406,7 @@ private fun HomeScreen(
                 }
             }
         }
-        if (accounts.isEmpty() && !loading) {
+        if (accounts.isEmpty() && status?.connected == false && !loading) {
             Text("The browser uses a separate session. Sign in there with this same DM Pilot email and password, connect your Instagram account, then return here and tap Refresh.", color = Muted, fontSize = 12.sp)
             OutlinedButton(onClick = onOpenWeb, modifier = Modifier.fillMaxWidth()) {
                 Text("Open secure web dashboard")
