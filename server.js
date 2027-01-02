@@ -73,7 +73,7 @@ const sessionStore = process.env.DATABASE_URL
 // and the cross-site OAuth callback requires a session-bound one-time state
 // before handling any provider response. The cookie is HttpOnly, SameSite=Lax,
 // and Secure in production. CodeQL does not model these custom guards.
-// codeql[js/missing-token-validation] Browser mutations use requireSameOrigin; OAuth callback uses one-time session state.
+// codeql[js/missing-token-validation]
 app.use(session({
   ...(sessionStore ? { store: sessionStore } : {}),
   name: 'dm_pilot.sid',
@@ -636,7 +636,7 @@ app.get('/auth/meta/callback', limitHttpRequests, async (req, res) => {
     // above has matched in constant time and been consumed. Meta's token
     // exchange remains the final authorization step; this branch rejects
     // malformed/missing provider input rather than bypassing that check.
-    // codeql[js/user-controlled-bypass] This rejects malformed input only after matching one-time session state; Meta exchange authorizes the code.
+    // codeql[js/user-controlled-bypass]
     if (!authorizationCode) {
       return res.status(400).send('Login was not completed or the authorization code was invalid.');
     }
