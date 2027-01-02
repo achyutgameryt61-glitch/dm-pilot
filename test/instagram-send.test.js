@@ -10,26 +10,26 @@ test('enforces standard 24-hour reply window', () => {
   assert.equal(isWithinInstagramReplyWindow('bad', now), false);
 });
 
-test('sends via Instagram professional account ID with Unified Login token', async () => {
+test('sends via Instagram professional account ID with Instagram Login token', async () => {
   let request;
   const result = await sendInstagramTextMessage({
-    instagramUserId: 'ig-account-1', recipientId: 'ig-scoped-user', accessToken: 'system-user-token', text: 'Hello!',
+    instagramUserId: 'ig-account-1', recipientId: 'ig-scoped-user', accessToken: 'instagram-user-token', text: 'Hello!',
     fetchImpl: async (url, options) => {
       request = { url: String(url), options, body: JSON.parse(options.body) };
       return { ok: true, json: async () => ({ recipient_id: 'ig-scoped-user', message_id: 'out-1' }) };
     }
   });
-  assert.equal(request.url, 'https://graph.facebook.com/v27.0/ig-account-1/messages');
-  assert.equal(request.options.headers.authorization, 'Bearer system-user-token');
+  assert.equal(request.url, 'https://graph.instagram.com/v27.0/ig-account-1/messages');
+  assert.equal(request.options.headers.authorization, 'Bearer instagram-user-token');
   assert.equal(request.options.redirect, 'error');
   assert.deepEqual(request.body, { recipient: { id: 'ig-scoped-user' }, message: { text: 'Hello!' } });
   assert.deepEqual(result, { messageId: 'out-1', recipientId: 'ig-scoped-user' });
 });
 
-test('requires Unified Login token and rejects provider errors', async () => {
+test('requires Instagram Login token and rejects provider errors', async () => {
   await assert.rejects(sendInstagramTextMessage({
     instagramUserId: 'ig', recipientId: 'u', accessToken: '', text: 'Hello'
-  }), /Unified Login access token/);
+  }), /Instagram User access token/);
   await assert.rejects(sendInstagramTextMessage({
     instagramUserId: 'ig', recipientId: 'u', accessToken: 't', text: 'hello',
     fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({ error: { code: 10 } }) })

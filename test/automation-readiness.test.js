@@ -27,3 +27,31 @@ test('reports missing Instagram messaging access and instructions without exposi
   assert.equal(readiness.checks.find((check) => check.key === 'instructions').ready, false);
   assert.equal(JSON.stringify(readiness).includes('secret'), false);
 });
+
+
+test('known expired or invalid Instagram token expiry blocks automation readiness', () => {
+  const now = Date.parse('2027-01-02T00:00:00.000Z');
+  const shared = {
+    settings: { replyInstructions: 'Use short friendly replies.', automationEnabled: false },
+    worker: { ready: true },
+    proof: { received: 1, confirmedReplies: 1 },
+    now
+  };
+  const future = buildAutomationReadiness({
+    ...shared,
+    account: { id: 7, accessToken: 'secret', tokenExpiresAt: new Date(now + 60_000).toISOString() }
+  });
+  assert.equal(future.checks.find((check) => check.key === 'messaging').ready, true);
+  const expired = buildAutomationReadiness({
+    ...shared,
+    account: { id: 7, accessToken: 'secret', tokenExpiresAt: new Date(now - 1).toISOString() }
+  });
+  assert.equal(expired.checks.find((check) => check.key === 'messaging').ready, false);
+  assert.equal(expired.canEnable, false);
+  assert.match(expired.checks.find((check) => check.key === 'messaging').detail, /expired/i);
+  const invalid = buildAutomationReadiness({
+    ...shared,
+    account: { id: 7, accessToken: 'secret', tokenExpiresAt: 'not-a-date' }
+  });
+  assert.equal(invalid.canEnable, false);
+});

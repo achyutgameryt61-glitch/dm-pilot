@@ -1,6 +1,8 @@
 package com.dmpilot.app
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -13,16 +15,22 @@ import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val Ink = Color(0xFF090B12)
 private val Panel = Color(0xFF111522)
@@ -39,8 +47,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun PilotApp(api: DmPilotApi) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val refreshMutex = remember { Mutex() }
+    var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var authMode by remember { mutableStateOf("customer") }
     var loggedIn by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -48,36 +60,110 @@ private fun PilotApp(api: DmPilotApi) {
     var status by remember { mutableStateOf<DashboardStatus?>(null) }
     var accounts by remember { mutableStateOf<List<InstagramAccountOption>>(emptyList()) }
     var inbox by remember { mutableStateOf<List<InboxMessage>>(emptyList()) }
+    var inboxHasMore by remember { mutableStateOf(false) }
+    var inboxCursor by remember { mutableStateOf<String?>(null) }
     var analytics by remember { mutableStateOf<AnalyticsSummary?>(null) }
     var instructions by remember { mutableStateOf("") }
     var automation by remember { mutableStateOf<AutomationSummary?>(null) }
 
-    fun refresh() {
-        scope.launch {
-            loading = true
-            error = null
-            try {
+    suspend fun refresh() = refreshMutex.withLock {
+        loading = true
+        error = null
+        // Clear the previous account's private view before loading the
+        // newly selected account. A failed request must not leave stale
+        // inbox or analytics visible under the new account selection.
+        status = null
+        inbox = emptyList()
+        inboxHasMore = false
+        inboxCursor = null
+        analytics = null
+        instructions = ""
+        automation = null
+        accounts = emptyList()
+        try {
+            status = api.status()
+            accounts = api.availableAccounts()
+
+            // Do not trust a stale selected ID if the account was disconnected.
+            val selectedAccountIsActive = status?.accountId?.let { selectedId ->
+                accounts.any { it.id == selectedId }
+            } == true
+            if (status?.connected == true && !selectedAccountIsActive) {
+                status = status?.copy(connected = false, username = null, accountId = null)
+            }
+
+            // A fresh native session has no browser selection. When exactly
+            // one customer-owned account exists, selecting it is unambiguous.
+            if (shouldAutoSelectSingleInstagramAccount(status?.connected == true, accounts)) {
+                api.selectAccount(accounts.single().id)
                 status = api.status()
-                accounts = api.availableAccounts()
-                if (status?.connected == true) {
-                    inbox = api.inbox()
-                    analytics = api.analytics()
-                    instructions = api.instructions()
-                    automation = api.automation()
-                }
-            } catch (e: Exception) { error = e.message ?: "Could not load DM Pilot." }
-            finally { loading = false }
+            }
+
+            if (status?.connected == true) {
+                val firstPage = api.inbox()
+                inbox = firstPage.messages
+                inboxHasMore = firstPage.hasMore
+                inboxCursor = firstPage.nextCursor
+                analytics = api.analytics()
+                instructions = api.instructions()
+                automation = api.automation()
+            } else {
+                inbox = emptyList()
+                inboxHasMore = false
+                inboxCursor = null
+                analytics = null
+                automation = null
+            }
+        } catch (e: Exception) {
+            error = e.message ?: "Could not load DM Pilot."
+        } finally {
+            loading = false
         }
     }
 
     if (!loggedIn) {
-        LoginScreen(password, { password = it }, loading, error) {
+        LoginScreen(
+            email = email,
+            onEmail = { email = it },
+            password = password,
+            onPassword = { password = it },
+            mode = authMode,
+            onMode = { authMode = it; error = null; password = "" },
+            loading = loading,
+            error = error
+        ) { submittedMode ->
             scope.launch {
                 loading = true
                 error = null
-                try { api.login(password); loggedIn = true; refresh() }
-                catch (e: Exception) { error = e.message ?: "Login failed." }
-                finally { loading = false }
+                try {
+                    when (submittedMode) {
+                        "register" -> {
+                            val result = api.registerCustomer(email.trim(), password)
+                            error = result.optString("message", "Check your email to verify your account.")
+                        }
+                        "reset" -> {
+                            val result = api.requestPasswordReset(email.trim())
+                            error = result.optString("message", "If the account exists, a password reset link will be sent.")
+                        }
+                        "resend" -> {
+                            val result = api.resendVerificationEmail(email.trim())
+                            error = result.optString("message", "If the account is awaiting verification, a new link will be sent.")
+                        }
+                        "owner" -> {
+                            api.loginOwner(password)
+                            loggedIn = true
+                            refresh()
+                        }
+                        else -> {
+                            api.loginCustomer(email.trim(), password)
+                            loggedIn = true
+                            refresh()
+                        }
+                    }
+                    password = ""
+                } catch (e: Exception) {
+                    error = e.message ?: if (submittedMode == "register") "Registration failed." else "Login failed."
+                } finally { loading = false }
             }
         }
     } else {
@@ -93,23 +179,85 @@ private fun PilotApp(api: DmPilotApi) {
             Column(Modifier.fillMaxSize().background(Ink).padding(padding).padding(18.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column { Text("DM PILOT", color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 2.sp); Text("INSTAGRAM AUTOMATION", color = Muted, fontSize = 10.sp) }
-                    TextButton(onClick = { refresh() }) { Text("Refresh") }
+                    TextButton(onClick = { scope.launch { refresh() } }, enabled = !loading) { Text("Refresh") }
                 }
                 Spacer(Modifier.height(18.dp))
                 error?.let { Text(it, color = Color(0xFFFF8B8B)) }
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 when(page) {
-                    "Inbox" -> InboxScreen(inbox)
+                    "Inbox" -> InboxScreen(inbox, loading, inboxHasMore) {
+                        val cursor = inboxCursor
+                        if (cursor != null && !loading) scope.launch {
+                            loading = true
+                            error = null
+                            try {
+                                val older = api.inbox(cursor)
+                                inbox = inbox + older.messages
+                                inboxHasMore = older.hasMore
+                                inboxCursor = older.nextCursor
+                            } catch (e: Exception) {
+                                error = e.message ?: "Could not load older messages."
+                            } finally {
+                                loading = false
+                            }
+                        }
+                    }
                     "Analytics" -> AnalyticsScreen(analytics)
                     "Settings" -> SettingsScreen(instructions, { instructions = it }, automation, loading, {
                         scope.launch { loading = true; try { api.saveInstructions(instructions); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
                     }, { enable ->
                         scope.launch { loading = true; try { if(enable) api.enableAutomation() else api.disableAutomation(); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
                     }, {
-                        scope.launch { loading = true; try { api.logout(); loggedIn = false; password = ""; status = null; inbox = emptyList(); automation = null; analytics = null; accounts = emptyList() } catch(e: Exception) { error = e.message } finally { loading = false } }
+                        scope.launch {
+                            loading = true
+                            try {
+                                api.logout()
+                            } catch(e: Exception) {
+                                error = e.message ?: "Server sign-out could not be confirmed."
+                            } finally {
+                                // Clear the private workspace from the UI even
+                                // when the server cannot be reached.
+                                loggedIn = false
+                                email = ""
+                                password = ""
+                                authMode = "customer"
+                                status = null
+                                inbox = emptyList()
+                                inboxHasMore = false
+                                inboxCursor = null
+                                automation = null
+                                analytics = null
+                                instructions = ""
+                                accounts = emptyList()
+                                page = "Home"
+                                loading = false
+                            }
+                        }
                     })
-                    else -> HomeScreen(status, automation, inbox.size, accounts) { accountId ->
-                        scope.launch { loading = true; try { api.selectAccount(accountId); refresh() } catch(e: Exception) { error = e.message } finally { loading = false } }
+                    else -> HomeScreen(
+                        status = status,
+                        automation = automation,
+                        inboxCount = inbox.size,
+                        accounts = accounts,
+                        loading = loading,
+                        onOpenWeb = {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.API_BASE_URL))
+                            )
+                        }
+                    ) { accountId ->
+                        scope.launch {
+                            loading = true
+                            error = null
+                            try {
+                                api.selectAccount(accountId)
+                                refresh()
+                            } catch (e: Exception) {
+                                error = e.message ?: "Could not select account."
+                            } finally {
+                                loading = false
+                            }
+                        }
                     }
                 }
             }
@@ -118,58 +266,167 @@ private fun PilotApp(api: DmPilotApi) {
 }
 
 @Composable
-private fun LoginScreen(password: String, onPassword: (String) -> Unit, loading: Boolean, error: String?, onLogin: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Ink).windowInsetsPadding(WindowInsets.safeDrawing).padding(26.dp), verticalArrangement = Arrangement.Center) {
+private fun LoginScreen(
+    email: String,
+    onEmail: (String) -> Unit,
+    password: String,
+    onPassword: (String) -> Unit,
+    mode: String,
+    onMode: (String) -> Unit,
+    loading: Boolean,
+    error: String?,
+    onSubmit: (String) -> Unit
+) {
+    val ownerMode = mode == "owner"
+    val registerMode = mode == "register"
+    val resetMode = mode == "reset"
+    var passwordVisible by remember(mode) { mutableStateOf(false) }
+    LaunchedEffect(password) { if (password.isEmpty()) passwordVisible = false }
+    Column(
+        Modifier.fillMaxSize().background(Ink).windowInsetsPadding(WindowInsets.safeDrawing).padding(26.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
         Text("DM PILOT", color = Violet, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
         Spacer(Modifier.height(10.dp))
-        Text("Your DMs. Under control.", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Secure owner sign-in", color = Muted)
-        Spacer(Modifier.height(28.dp))
-        OutlinedTextField(password, onPassword, Modifier.fillMaxWidth(), label = { Text("Owner password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-        error?.let { Text(it, color = Color(0xFFFF8B8B), modifier = Modifier.padding(top = 8.dp)) }
+        Text(if(ownerMode) "Owner access" else if(registerMode) "Create your workspace." else if(resetMode) "Reset your password." else "Your DMs. Under control.", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(if(ownerMode) "Existing private installation login" else if(resetMode) "We'll email a one-time reset link." else "Private customer sign-in", color = Muted)
+        Spacer(Modifier.height(24.dp))
+        if (!ownerMode) {
+            OutlinedTextField(
+                value = email,
+                onValueChange = onEmail,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Email address") },
+                singleLine = true
+            )
+            Spacer(Modifier.height(10.dp))
+        }
+        if (!resetMode) OutlinedTextField(
+            value = password,
+            onValueChange = onPassword,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(if(ownerMode) "Owner password" else "Password") },
+            singleLine = true,
+            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    Icon(
+                        imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                        tint = Muted
+                    )
+                }
+            }
+        )
+        error?.let { Text(it, color = if ((registerMode && it.startsWith("If this email")) || (resetMode && it.startsWith("If the account")) || it.startsWith("If the account is awaiting verification")) Color(0xFF72D6A0) else Color(0xFFFF8B8B), modifier = Modifier.padding(top = 8.dp)) }
         Spacer(Modifier.height(14.dp))
-        Button(onClick = onLogin, enabled = password.length >= 12 && !loading, modifier = Modifier.fillMaxWidth()) { Text(if(loading) "Signing in…" else "Sign in") }
-        Text("Use your DM Pilot owner password. Never enter your Instagram password here.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp))
+        Button(
+            onClick = { onSubmit(mode) },
+            enabled = !loading && (if (resetMode) email.contains("@") else password.length >= 12 && (ownerMode || email.contains("@"))),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if(loading) "Please wait…" else if(ownerMode) "Unlock dashboard" else if(registerMode) "Create account" else if(resetMode) "Send reset link" else "Sign in")
+        }
+        if (!ownerMode) {
+            if (!registerMode && !resetMode) {
+                TextButton(onClick = { onMode("reset") }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Forgot password?")
+                }
+            }
+            if (!registerMode && !resetMode) {
+                TextButton(
+                    onClick = { onSubmit("resend") },
+                    enabled = !loading && email.contains("@"),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Resend verification email")
+                }
+            }
+            TextButton(onClick = { onMode(if(registerMode || resetMode) "customer" else "register") }, modifier = Modifier.fillMaxWidth()) {
+                Text(if(registerMode || resetMode) "Back to sign in" else "Create a customer account")
+            }
+        }
+        TextButton(onClick = { onMode(if(ownerMode) "customer" else "owner") }, modifier = Modifier.fillMaxWidth()) {
+            Text(if(ownerMode) "Back to customer sign-in" else "Existing installation owner? Use owner login")
+        }
+        Text("Use your DM Pilot login. Never enter your Instagram password here.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
     }
 }
 
 @Composable
-private fun HomeScreen(status: DashboardStatus?, automation: AutomationSummary?, inboxCount: Int, accounts: List<InstagramAccountOption>, onSelect: (String) -> Unit) {
+private fun HomeScreen(
+    status: DashboardStatus?,
+    automation: AutomationSummary?,
+    inboxCount: Int,
+    accounts: List<InstagramAccountOption>,
+    loading: Boolean,
+    onOpenWeb: () -> Unit,
+    onSelect: (String) -> Unit
+) {
     Text("Overview", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StatCard("Instagram", status?.username ?: "Not connected", Modifier.weight(1f))
+        StatCard("Instagram", status?.username ?: if (loading) "Checking…" else "Not connected", Modifier.weight(1f))
         StatCard("Inbox", inboxCount.toString(), Modifier.weight(1f))
     }
     StatCard("Automation", if(automation?.enabled == true) "Enabled" else "OFF", Modifier.fillMaxWidth())
     PanelCard {
         Text("Connection", color = Color.White, fontWeight = FontWeight.SemiBold)
-        Text(if(status?.connected == true) "Instagram account connected" else "No account selected in this app session.", color = Muted)
+        Text(
+            when {
+                status?.connected == true -> "Instagram account connected"
+                loading && status == null -> "Checking Instagram connection…"
+                accounts.isNotEmpty() -> "Choose an Instagram account for this app session."
+                else -> "No Instagram account is connected to this workspace."
+            },
+            color = Muted
+        )
         if(accounts.isNotEmpty() && (status?.connected != true || accounts.size > 1)) {
             Text(if(status?.connected == true) "Switch Instagram account" else "Available Instagram accounts", color = Color.White, fontWeight = FontWeight.Medium)
             accounts.forEach { account ->
-                OutlinedButton(onClick = { onSelect(account.id) }, enabled = account.id != status?.accountId, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { onSelect(account.id) }, enabled = !loading && account.id != status?.accountId, modifier = Modifier.fillMaxWidth()) {
                     val label = account.username?.let { "@$it" } ?: "Connected account"
                     Text(if(account.id == status?.accountId) "$label · Selected" else label)
                 }
             }
         }
-        if(accounts.isEmpty()) Text("Connect Instagram once from the secure web dashboard, then refresh here.", color = Muted, fontSize = 12.sp)
+        if (accounts.isEmpty() && !loading) {
+            Text("Connect Instagram from the secure web dashboard, then return here and refresh.", color = Muted, fontSize = 12.sp)
+            OutlinedButton(onClick = onOpenWeb, modifier = Modifier.fillMaxWidth()) {
+                Text("Open secure web dashboard")
+            }
+        }
     }
-    PanelCard { Text("Safety status", color = Color.White, fontWeight = FontWeight.SemiBold); Text(automation?.summary ?: "Readiness information is unavailable.", color = Muted) }
+    PanelCard { Text("Safety status", color = Color.White, fontWeight = FontWeight.SemiBold); Text(automation?.summary ?: if (loading) "Checking readiness…" else "Readiness information is unavailable.", color = Muted) }
 }
 
 @Composable
-private fun InboxScreen(messages: List<InboxMessage>) {
+private fun InboxScreen(
+    messages: List<InboxMessage>,
+    loading: Boolean,
+    hasMore: Boolean,
+    onLoadOlder: () -> Unit
+) {
     Text("Inbox", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
     if(messages.isEmpty()) Text("No messages loaded yet.", color = Muted)
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(messages) { message -> PanelCard {
+        items(messages, key = { it.id }) { message -> PanelCard {
             Text(message.sender, color = Violet, fontWeight = FontWeight.SemiBold)
             Text(message.text, color = Color.White)
             Text(message.time, color = Muted, fontSize = 11.sp)
         } }
+        if (hasMore) {
+            item {
+                OutlinedButton(
+                    onClick = onLoadOlder,
+                    enabled = !loading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (loading) "Loading…" else "Load older messages")
+                }
+            }
+        }
     }
 }
 
@@ -188,7 +445,7 @@ private fun SettingsScreen(value: String, onValue: (String) -> Unit, automation:
     Text("Your reply instructions", color = Muted)
     Spacer(Modifier.height(8.dp))
     OutlinedTextField(value, onValue, Modifier.fillMaxWidth().heightIn(min = 170.dp), minLines = 5, maxLines = 10)
-    Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), enabled = value.isNotBlank()) { Text("Save instructions") }
+    Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), enabled = !loading && value.isNotBlank()) { Text("Save instructions") }
     Spacer(Modifier.height(18.dp))
     PanelCard {
         Text("Automation readiness", color = Color.White, fontWeight = FontWeight.SemiBold)

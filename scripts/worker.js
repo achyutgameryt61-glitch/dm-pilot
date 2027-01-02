@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { readBoundedInteger, isRecoverySweepDue, isRetryableAiError } from '../lib/worker-config.js';
+import { readBoundedInteger, isRecoverySweepDue, isRetryableAiError, getMissingWorkerEnvironment } from '../lib/worker-config.js';
 import {
   claimNextWebhookMessage,
   completeWebhookMessage,
@@ -14,19 +14,19 @@ import {
 import { generateInstagramReply } from '../lib/ai-reply.js';
 import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from '../lib/instagram-send.js';
 import { validateMetaGraphVersion } from '../lib/meta-graph.js';
+import { refreshInstagramLongLivedToken } from '../lib/meta-unified-login.js';
+import { claimInstagramTokensForRefresh, completeInstagramTokenRefresh, releaseInstagramTokenRefresh } from '../lib/tenant-account-store.js';
 
-const workerMissing = [
-  !process.env.DATABASE_URL && 'DATABASE_URL',
-  !/^[a-f0-9]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || '') && 'TOKEN_ENCRYPTION_KEY',
-  !process.env.AI_API_KEY && 'AI_API_KEY'
-].filter(Boolean);
+const workerMissing = getMissingWorkerEnvironment();
 if (workerMissing.length) throw new Error(`DM Pilot worker cannot start; configure: ${workerMissing.join(', ')}`);
-validateMetaGraphVersion(process.env.META_GRAPH_VERSION || 'v27.0');
+validateMetaGraphVersion(process.env.INSTAGRAM_GRAPH_VERSION || 'v27.0');
 
 const pollMs = readBoundedInteger(process.env.WORKER_POLL_MS, { fallback: 3000, min: 1000, max: 60000, name: 'WORKER_POLL_MS' });
 const maxAttempts = readBoundedInteger(process.env.WORKER_MAX_ATTEMPTS, { fallback: 5, min: 1, max: 10, name: 'WORKER_MAX_ATTEMPTS' });
 const RECOVERY_SWEEP_INTERVAL_MS = 60_000;
+const TOKEN_REFRESH_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 let lastRecoverySweepAt = 0;
+let lastTokenRefreshSweepAt = 0;
 let stopping = false;
 let busy = false;
 let lastHeartbeatAt = 0;
@@ -41,15 +41,57 @@ async function waitForAiRequestSlot() {
   lastAiRequestAt = Date.now();
 }
 
+async function refreshDueInstagramTokens() {
+  const dueAccounts = await claimInstagramTokensForRefresh({ limit: 10 });
+  for (const account of dueAccounts) {
+    try {
+      const refreshed = await refreshInstagramLongLivedToken({ accessToken: account.accessToken });
+      const expiresAt = new Date(Date.now() + refreshed.expiresIn * 1000);
+      const saved = await completeInstagramTokenRefresh({
+        accountId: account.id,
+        tenantId: account.tenantId,
+        accessToken: refreshed.accessToken,
+        tokenExpiresAt: expiresAt,
+        leaseId: account.leaseId
+      });
+      if (!saved) throw new Error('Instagram token refresh lease was lost before the new token could be stored.');
+      console.info('Instagram access token refreshed:', JSON.stringify({
+        accountId: account.instagramUserId,
+        expiresAt: expiresAt.toISOString()
+      }));
+    } catch (error) {
+      await releaseInstagramTokenRefresh({
+        accountId: account.id,
+        tenantId: account.tenantId,
+        leaseId: account.leaseId
+      }).catch(() => {});
+      console.error('Instagram access token refresh failed; the account will be retried or may require reconnecting:', JSON.stringify({
+        accountId: account.instagramUserId,
+        providerCode: error?.metaType || null,
+        message: String(error?.message || 'Unknown token refresh error').slice(0, 240)
+      }));
+    }
+  }
+  return dueAccounts.length;
+}
+
 async function processOne() {
   const item = await claimNextWebhookMessage(maxAttempts);
   if (!item) return false;
+  const tokenExpiry = item.account.tokenExpiresAt == null
+    ? null
+    : new Date(item.account.tokenExpiresAt).getTime();
+  if (tokenExpiry !== null && (!Number.isFinite(tokenExpiry) || tokenExpiry <= Date.now())) {
+    await completeWebhookMessage(item.id, { expectedAttempt: item.attempts });
+    console.info('DM skipped because the Instagram access token expired or has an invalid expiry; reconnect the account.');
+    return true;
+  }
   if (!item.account.automationEnabled || !isWithinInstagramReplyWindow(item.timestamp)) {
     await completeWebhookMessage(item.id, { expectedAttempt: item.attempts });
     return true;
   }
   if (!item.account.accessToken) {
-    await failWebhookMessageProcessing(item.id, item.attempts, new Error('Instagram Unified Login access token is missing; reconnect the Instagram account.'));
+    await failWebhookMessageProcessing(item.id, item.attempts, new Error('Instagram User access token is missing; reconnect the Instagram account.'));
     console.error('DM skipped because Instagram credentials are missing; reconnect is required.');
     return true;
   }
@@ -111,6 +153,10 @@ async function loop() {
         console.info('Inbox recovery sweep:', JSON.stringify(recovery));
       }
       lastRecoverySweepAt = Date.now();
+    }
+    if (isRecoverySweepDue(now, lastTokenRefreshSweepAt, TOKEN_REFRESH_SWEEP_INTERVAL_MS)) {
+      lastTokenRefreshSweepAt = Date.now();
+      await refreshDueInstagramTokens();
     }
     const worked = await processOne();
     if (!worked) await new Promise((resolve) => setTimeout(resolve, pollMs));

@@ -8,9 +8,32 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<section class="owner-login hidden" id="owner-login" aria-labelledby="owner-login-title"><form class="owner-login-card" id="owner-login-form"><div class="owner-login-brand">DM <span>Pilot</span></div><h1 id="owner-login-title">Welcome back</h1><p>This installation is private. Enter the DM Pilot owner password to continue.</p><label class="field-label" for="owner-password">Owner password</label><input class="owner-password" id="owner-password" name="password" type="password" minlength="12" maxlength="1024" autocomplete="current-password" required><button class="primary owner-login-submit" id="owner-login-submit" type="submit">Unlock dashboard</button><div class="owner-login-error" id="owner-login-error" role="status" aria-live="polite"></div></form></section>
+<section class="owner-login hidden" id="owner-login" aria-labelledby="owner-login-title">
+<form class="owner-login-card" id="customer-login-form">
+<div class="owner-login-brand">DM <span>Pilot</span></div>
+<h1 id="owner-login-title">Welcome to DM Pilot</h1>
+<p id="owner-login-description">Sign in to your private workspace. Your Instagram accounts and messages stay separate from other customers.</p>
+<div id="customer-fields">
+<label class="field-label" id="customer-email-label" for="customer-email">Email address</label>
+<input class="owner-password" id="customer-email" name="email" type="email" maxlength="320" autocomplete="username" required>
+<label class="field-label" id="customer-password-label" for="customer-password">Password</label>
+<div class="password-field"><input class="owner-password" id="customer-password" name="password" type="password" minlength="12" maxlength="1024" autocomplete="current-password" required><button class="password-visibility-toggle" id="customer-password-toggle" type="button" aria-label="Show password" aria-pressed="false" title="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+<label class="field-label hidden" id="workspace-name-label" for="customer-workspace">Workspace name</label>
+<input class="owner-password hidden" id="customer-workspace" name="workspaceName" maxlength="80" autocomplete="organization" placeholder="My workspace">
+</div>
+<div id="legacy-owner-field" class="hidden">
+<label class="field-label" for="owner-password">Existing owner password</label>
+<div class="password-field"><input class="owner-password" id="owner-password" name="ownerPassword" type="password" minlength="12" maxlength="1024" autocomplete="current-password"><button class="password-visibility-toggle" id="owner-password-toggle" type="button" aria-label="Show password" aria-pressed="false" title="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+</div>
+<button class="primary owner-login-submit" id="customer-login-submit" type="submit">Sign in</button>
+<button class="secondary auth-mode-switch" id="customer-mode-switch" type="button">Create a customer account</button>
+<button class="auth-text-button" id="forgot-password" type="button">Forgot password?</button>
+<button class="auth-text-button" id="resend-verification" type="button">Resend verification email</button>
+<button class="auth-text-button" id="legacy-owner-switch" type="button">Existing installation owner? Use owner login</button>
+<div class="owner-login-error" id="owner-login-error" role="status" aria-live="polite"></div>
+</form></section>
 <main class="shell hidden">
-<header class="top"><div class="brand"><div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M21 3 3.8 10.1c-1.1.5-1.1 1.2.1 1.6l4.4 1.4 1.7 5.1c.3.9.8 1.1 1.4.4L15 14l4.8-9.1c.4-.8-.1-1.2-.8-.8L9.1 11.2" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>DM <span>Pilot</span></div><div class="top-actions"><button class="owner-logout hidden" id="owner-logout" type="button">Log out</button></div></header>
+<header class="top"><div class="brand"><div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M21 3 3.8 10.1c-1.1.5-1.1 1.2.1 1.6l4.4 1.4 1.7 5.1c.3.9.8 1.1 1.4.4L15 14l4.8-9.1c.4-.8-.1-1.2-.8-.8L9.1 11.2" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>DM <span>Pilot</span></div><div class="top-actions"><button class="owner-logout hidden" id="claim-legacy-workspace" type="button">Set up personal login</button><button class="owner-logout hidden" id="owner-logout" type="button">Log out</button></div></header>
 <div id="home-view"><section class="hero"><h1>Your inbox,<span>on autopilot.</span></h1><p>Smart replies. Powerful automation.<br>Built for Instagram.</p></section>
 <div class="section-kicker">CONTROL CENTER</div>
 <section class="stats" aria-label="Inbox statistics">

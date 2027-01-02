@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import {
   getPool,
   saveInstagramAccount,
@@ -16,6 +17,7 @@ import {
   expireUncertainWebhookSends,
   closePool
 } from '../lib/account-store.js';
+import { saveTenantInstagramAccount, getTenantInstagramAccount, saveTenantAccountSettings, claimInstagramTokensForRefresh, completeInstagramTokenRefresh, releaseInstagramTokenRefresh } from '../lib/tenant-account-store.js';
 
 const enabled = Boolean(process.env.DM_PILOT_TEST_DATABASE_URL);
 
@@ -28,11 +30,11 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
     account = await saveInstagramAccount({
       instagramUserId,
       username: 'integration_test',
-      accessToken: 'unified-login-token-secret'
+      accessToken: 'instagram-login-token-secret'
     });
 
     const restored = await getInstagramAccount(instagramUserId);
-    assert.equal(restored.accessToken, 'unified-login-token-secret');
+    assert.equal(restored.accessToken, 'instagram-login-token-secret');
 
     await saveAccountSettings(account.id, {
       replyInstructions: 'Reply politely.',
@@ -67,7 +69,7 @@ test('PostgreSQL persists encrypted account credentials and the complete inbox l
     assert.match(claimed.batchMessageText, /Hello from the PostgreSQL integration test/);
     assert.match(claimed.batchMessageText, /second quick message/);
     assert.equal(claimed.batchMessageIds.length, 1);
-    assert.equal(claimed.account.accessToken, 'unified-login-token-secret');
+    assert.equal(claimed.account.accessToken, 'instagram-login-token-secret');
     assert.equal(claimed.account.automationEnabled, true);
 
     // A temporary AI failure must retain the grouped text and member IDs for retry.
@@ -285,6 +287,291 @@ test('recovery safely requeues stale processing and fails exhausted or uncertain
   } finally {
     if (account) {
       await getPool().query('DELETE FROM instagram_accounts WHERE id = $1', [account.id]);
+    }
+    await closePool();
+  }
+});
+
+
+test('suspending a workspace blocks an already-claimed message at final send reservation', {
+  skip: !enabled && 'Set DM_PILOT_TEST_DATABASE_URL to run PostgreSQL integration tests.'
+}, async () => {
+  const suffix = randomUUID();
+  const instagramUserId = `integration-suspended-${suffix}`;
+  let tenantId;
+  let account;
+  try {
+    const tenant = await getPool().query(
+      "INSERT INTO tenants (name) VALUES ($1) RETURNING id",
+      [`Suspension test workspace ${suffix}`]
+    );
+    tenantId = String(tenant.rows[0].id);
+    account = await saveTenantInstagramAccount({
+      tenantId,
+      instagramUserId,
+      username: 'integration_suspension_test',
+      accessToken: 'suspension-test-token'
+    });
+    await saveTenantAccountSettings(account.id, tenantId, {
+      replyInstructions: 'Reply politely.',
+      automationEnabled: true
+    });
+
+    const eventKey = `suspension-check:${suffix}`;
+    assert.equal((await enqueueIncomingInstagramMessage({
+      eventKey,
+      instagramAccountId: instagramUserId,
+      senderId: 'suspension-test-sender',
+      text: 'This reply must be blocked if the workspace is suspended.',
+      timestamp: Date.now()
+    })).status, 'queued');
+    await getPool().query(
+      "UPDATE webhook_inbox SET received_at = NOW() - INTERVAL '5 seconds' WHERE event_key = $1",
+      [eventKey]
+    );
+
+    const inboxRow = await getPool().query(
+      `SELECT id FROM webhook_inbox
+        WHERE event_key = $1 AND account_id = $2 AND tenant_id = $3`,
+      [eventKey, account.id, tenantId]
+    );
+    assert.equal(inboxRow.rowCount, 1);
+    const inboxId = inboxRow.rows[0].id;
+    // Isolate this test from the global worker queue while simulating a
+    // message already claimed and being processed.
+    await getPool().query(
+      `UPDATE webhook_inbox
+          SET status = 'processing', attempts = 1, claimed_at = NOW()
+        WHERE id = $1`,
+      [inboxId]
+    );
+
+    await getPool().query(
+      "UPDATE tenants SET status = 'suspended' WHERE id = $1",
+      [tenantId]
+    );
+
+    assert.equal(
+      await markWebhookMessageSending(inboxId, 1),
+      false,
+      'final reservation must reject a workspace suspended after claim'
+    );
+    assert.equal(
+      await completeWebhookMessage(inboxId, { expectedAttempt: 1 }),
+      true,
+      'declined reservation must release the current processing claim'
+    );
+  } finally {
+    if (account) {
+      await getPool().query('DELETE FROM instagram_accounts WHERE id = $1', [account.id]);
+    }
+    if (tenantId) {
+      await getPool().query('DELETE FROM tenants WHERE id = $1', [tenantId]);
+    }
+    await closePool();
+  }
+});
+
+
+
+test('long-lived Instagram token refresh uses an exclusive lease and stores the refreshed encrypted token', {
+  skip: !enabled && 'Set DM_PILOT_TEST_DATABASE_URL to run PostgreSQL integration tests.'
+}, async () => {
+  const instagramUserId = `integration-refresh-${randomUUID()}`;
+  let account;
+  try {
+    account = await saveInstagramAccount({
+      instagramUserId,
+      username: 'integration_refresh_test',
+      accessToken: 'old-long-lived-token',
+      tokenExpiresAt: new Date(Date.now() + 8 * 24 * 60 * 60 * 1000)
+    });
+    await getPool().query(
+      "UPDATE instagram_accounts SET token_refresh_next_attempt_at = NOW() - INTERVAL '1 second' WHERE id = $1",
+      [account.id]
+    );
+
+    const [workerA, workerB] = await Promise.all([
+      claimInstagramTokensForRefresh({ limit: 100 }),
+      claimInstagramTokensForRefresh({ limit: 100 })
+    ]);
+    const claims = [...workerA, ...workerB].filter(item => item.instagramUserId === instagramUserId);
+    assert.equal(claims.length, 1, 'only one worker may hold the same account token refresh lease');
+    const claim = claims[0];
+    assert.equal(claim.accessToken, 'old-long-lived-token');
+
+    const duplicateClaim = await claimInstagramTokensForRefresh({ limit: 100 });
+    assert.equal(duplicateClaim.some(item => item.instagramUserId === instagramUserId), false,
+      'an unexpired lease must prevent a duplicate refresh');
+
+    // Simulate worker A pausing beyond its lease, then worker B claiming the
+    // account. A stale completion must not overwrite worker B's newer token.
+    await getPool().query(
+      "UPDATE instagram_accounts SET token_refresh_lease_expires_at = NOW() - INTERVAL '1 second', token_refresh_next_attempt_at = NOW() WHERE id = $1",
+      [account.id]
+    );
+    const replacementClaims = await claimInstagramTokensForRefresh({ limit: 100 });
+    const replacement = replacementClaims.find(item => item.instagramUserId === instagramUserId);
+    assert.ok(replacement, 'a second worker should claim an expired refresh lease');
+    assert.notEqual(replacement.leaseId, claim.leaseId);
+
+    const newExpiry = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000);
+    assert.equal(await completeInstagramTokenRefresh({
+      accountId: claim.id,
+      tenantId: claim.tenantId,
+      accessToken: 'stale-worker-token',
+      tokenExpiresAt: newExpiry,
+      leaseId: claim.leaseId
+    }), false, 'a stale worker must not complete after another worker owns the lease');
+    assert.equal(await releaseInstagramTokenRefresh({
+      accountId: claim.id,
+      tenantId: claim.tenantId,
+      leaseId: claim.leaseId
+    }), false, 'a stale worker must not release another worker lease');
+    assert.equal(await completeInstagramTokenRefresh({
+      accountId: replacement.id,
+      tenantId: replacement.tenantId,
+      accessToken: 'refreshed-long-lived-token',
+      tokenExpiresAt: newExpiry,
+      leaseId: replacement.leaseId
+    }), true);
+
+    const restored = await getInstagramAccount(instagramUserId);
+    assert.equal(restored.accessToken, 'refreshed-long-lived-token');
+    assert.equal(new Date(restored.tokenExpiresAt).getTime(), newExpiry.getTime());
+
+    const notDue = await claimInstagramTokensForRefresh({ limit: 100 });
+    assert.equal(notDue.some(item => item.instagramUserId === instagramUserId), false,
+      'a refreshed token must not be claimed again until its next refresh window');
+  } finally {
+    if (account) {
+      await getPool().query('DELETE FROM instagram_accounts WHERE instagram_user_id = $1', [instagramUserId]);
+    }
+    await closePool();
+  }
+});
+
+
+test('Instagram Login cutover disables legacy credentials and automation while preserving inbox history', {
+  skip: !enabled && 'Set DM_PILOT_TEST_DATABASE_URL to run Instagram Login cutover integration tests.'
+}, async () => {
+  const pool = getPool();
+  const client = await pool.connect();
+  const suffix = randomUUID();
+  let tenantId;
+  let transactionOpen = true;
+  let clientReleased = false;
+  try {
+    await client.query('BEGIN');
+    tenantId = (await client.query(
+      'INSERT INTO tenants (name) VALUES ($1) RETURNING id',
+      ['Instagram Login cutover workspace ' + suffix]
+    )).rows[0].id;
+    const accountId = (await client.query(
+      `INSERT INTO instagram_accounts
+         (tenant_id, instagram_user_id, username, encrypted_access_token, token_expires_at,
+          page_id, page_name, encrypted_page_access_token, auth_provider, is_active)
+       VALUES ($1, $2, 'legacy_cutover_test', '{"ciphertext":"legacy-token"}'::jsonb,
+               NOW() + INTERVAL '30 days', 'old-page-id', 'old page',
+               '{"ciphertext":"legacy-page-token"}'::jsonb, 'legacy_unified_login', TRUE)
+       RETURNING id`,
+      [tenantId, 'legacy-cutover-' + suffix]
+    )).rows[0].id;
+    await client.query(
+      `INSERT INTO account_settings
+         (account_id, tenant_id, reply_instructions, automation_enabled)
+       VALUES ($1, $2, 'Preserve this reply style.', TRUE)`,
+      [accountId, tenantId]
+    );
+    const eventKey = 'legacy-cutover-history:' + suffix;
+    await client.query(
+      `INSERT INTO webhook_inbox
+         (event_key, account_id, tenant_id, sender_instagram_id, message_text, meta_timestamp)
+       VALUES ($1, $2, $3, 'historical-sender', 'Keep this historical DM.', $4)`,
+      [eventKey, accountId, tenantId, Date.now()]
+    );
+
+    const migration = await readFile(
+      new URL('../db/migrations/020_instagram_login_credential_cutover.sql', import.meta.url),
+      'utf8'
+    );
+    await client.query(migration);
+
+    const account = (await client.query(
+      `SELECT auth_provider, is_active, encrypted_access_token, token_expires_at,
+              token_refresh_lease_id, page_id, page_name, encrypted_page_access_token
+         FROM instagram_accounts WHERE id = $1`,
+      [accountId]
+    )).rows[0];
+    assert.equal(account.auth_provider, 'legacy_unified_login');
+    assert.equal(account.is_active, false);
+    assert.deepEqual(account.encrypted_access_token, {});
+    assert.ok(new Date(account.token_expires_at).getTime() <= Date.now());
+    assert.equal(account.token_refresh_lease_id, null);
+    assert.equal(account.page_id, null);
+    assert.equal(account.page_name, null);
+    assert.equal(account.encrypted_page_access_token, null);
+
+    const settings = (await client.query(
+      'SELECT reply_instructions, automation_enabled FROM account_settings WHERE account_id = $1',
+      [accountId]
+    )).rows[0];
+    assert.equal(settings.reply_instructions, 'Preserve this reply style.');
+    assert.equal(settings.automation_enabled, false);
+
+    const history = await client.query(
+      'SELECT message_text FROM webhook_inbox WHERE account_id = $1 AND event_key = $2',
+      [accountId, eventKey]
+    );
+    assert.equal(history.rowCount, 1);
+    assert.equal(history.rows[0].message_text, 'Keep this historical DM.');
+
+    // Reconnect the same professional account using Instagram Login. The
+    // canonical Instagram user ID must reactivate the same row and retain
+    // the existing inbox/reply instructions; automation stays off.
+    await client.query('COMMIT');
+    transactionOpen = false;
+    client.release();
+    clientReleased = true;
+
+    const reconnected = await saveTenantInstagramAccount({
+      tenantId: String(tenantId),
+      instagramUserId: 'legacy-cutover-' + suffix,
+      username: 'instagram_login_reconnected',
+      accessToken: 'fresh-instagram-login-token',
+      tokenExpiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000)
+    });
+    assert.equal(String(reconnected.id), String(accountId), 'reconnect must reuse the same account row');
+
+    const activeAccount = await getTenantInstagramAccount(
+      'legacy-cutover-' + suffix,
+      String(tenantId)
+    );
+    assert.equal(activeAccount.isActive, true);
+    assert.equal(activeAccount.accessToken, 'fresh-instagram-login-token');
+
+    const retainedSettings = await pool.query(
+      'SELECT reply_instructions, automation_enabled FROM account_settings WHERE account_id = $1',
+      [accountId]
+    );
+    assert.equal(retainedSettings.rows[0].reply_instructions, 'Preserve this reply style.');
+    assert.equal(retainedSettings.rows[0].automation_enabled, false);
+
+    const retainedHistory = await pool.query(
+      'SELECT message_text FROM webhook_inbox WHERE account_id = $1 AND event_key = $2',
+      [accountId, eventKey]
+    );
+    assert.equal(retainedHistory.rowCount, 1);
+    assert.equal(retainedHistory.rows[0].message_text, 'Keep this historical DM.');
+  } finally {
+    if (!clientReleased) {
+      if (transactionOpen) {
+        try { await client.query('ROLLBACK'); } catch {}
+      }
+      client.release();
+    }
+    if (tenantId) {
+      await pool.query('DELETE FROM tenants WHERE id = $1', [tenantId]).catch(() => {});
     }
     await closePool();
   }

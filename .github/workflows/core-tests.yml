@@ -2,7 +2,7 @@ name: DM Pilot Core Tests
 
 on:
   push:
-    branches: ["core/**"]
+    branches: ["core/**", "security/**"]
   # Branch pushes already run the same suite. Restrict PR runs to initial
   # creation/reopening to avoid duplicate runs on every branch update.
   pull_request:
@@ -43,7 +43,7 @@ jobs:
         with:
           node-version: 20
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Apply PostgreSQL migrations

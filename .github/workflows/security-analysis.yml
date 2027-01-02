@@ -2,9 +2,9 @@ name: DM Pilot Security Analysis
 
 on:
   push:
-    branches: ["core/**"]
+    branches: ["core/**", "security/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "core/**"]
     types: [opened, reopened, synchronize]
   workflow_dispatch:
 
@@ -32,6 +32,27 @@ jobs:
         with:
           category: "/language:javascript-typescript"
 
+      - name: Summarize CodeQL findings with file and line
+        if: always()
+        shell: bash
+        run: |
+          SARIF="$GITHUB_WORKSPACE/../results/javascript.sarif"
+          if [[ ! -s "$SARIF" ]]; then
+            echo "CodeQL SARIF file not found at the expected path; checking runner temp files." >> "$GITHUB_STEP_SUMMARY"
+            find "$RUNNER_TEMP" -type f -name '*.sarif' -print >> "$GITHUB_STEP_SUMMARY" || true
+            exit 0
+          fi
+          COUNT="$(jq '[.runs[].results[]] | length' "$SARIF")"
+          {
+            echo "### CodeQL findings ($COUNT)"
+            echo
+            jq -r '
+              .runs[] as $run
+              | $run.results[]
+              | "- Rule: `\(.ruleId)` — severity: `\(.properties["security-severity"] // .level // "unknown")` — location: `\(.locations[0].physicalLocation.artifactLocation.uri // "unknown"):\(.locations[0].physicalLocation.region.startLine // 0)` — suppressions: `\((.suppressions // []) | map(.kind) | join(","))` — \((.message.text // .message.markdown // "No message") | gsub("[\r\n]+"; " "))"
+            ' "$SARIF"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
   secret-scan:
     name: Gitleaks secret scan
     runs-on: ubuntu-latest
@@ -41,6 +62,6 @@ jobs:
         with:
           fetch-depth: 0
       - name: Scan repository history for exposed secrets
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

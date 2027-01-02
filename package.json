@@ -8,13 +8,15 @@
     "test": "node --test",
     "db:migrate": "node scripts/migrate.js",
     "start:worker": "node scripts/worker.js",
-    "owner:hash": "node scripts/create-owner-password-hash.js"
+    "owner:hash": "node scripts/create-owner-password-hash.js",
+    "start:email-worker": "node scripts/email-worker.js"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "express-session": "^1.18.1",
     "openai": "^4.77.0",
+    "rate-limiter-flexible": "^11.10.0",
     "pg": "^8.13.1",
     "connect-pg-simple": "^10.0.0"
   }
