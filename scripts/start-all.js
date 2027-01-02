@@ -72,8 +72,8 @@ if (workerMissing.length) {
 
 const emailWorkerMissing = getMissingEmailWorkerEnvironment(process.env);
 if (emailWorkerMissing.length) {
-  console.warn(`DM Pilot customer email outbox worker not started; missing configuration: ${emailWorkerMissing.join(', ')}.`);
+  console.warn(`DM Pilot customer email request/outbox worker not started; missing configuration: ${emailWorkerMissing.join(', ')}.`);
 } else {
-  console.log('Starting DM Pilot customer email outbox worker.');
+  console.log('Starting DM Pilot customer email request/outbox worker.');
   startChild('email-worker', ['scripts/email-worker.js']);
 }
