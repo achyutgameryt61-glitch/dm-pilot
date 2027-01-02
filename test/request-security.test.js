@@ -62,3 +62,16 @@ test('requires the Meta OAuth callback to match the configured app origin exactl
   }
   assert.equal(isValidMetaRedirectUri('https://dm-pilot.example/auth/meta/callback', 'not-an-origin'), false);
 });
+
+test('validates one-time Meta OAuth state using strict 64-hex values and constant-time comparison', async () => {
+  const { isValidOAuthState } = await import('../lib/request-security.js');
+  const expected = 'a'.repeat(64);
+  assert.equal(isValidOAuthState(expected, expected), true);
+  assert.equal(isValidOAuthState(expected, 'b'.repeat(64)), false);
+  assert.equal(isValidOAuthState(expected, 'a'.repeat(63)), false);
+  assert.equal(isValidOAuthState(expected, 'a'.repeat(64) + 'b'), false);
+  assert.equal(isValidOAuthState(expected, 'g'.repeat(64)), false);
+  assert.equal(isValidOAuthState(expected, ['a'.repeat(64)]), false);
+  assert.equal(isValidOAuthState(null, expected), false);
+  assert.equal(isValidOAuthState(expected, undefined), false);
+});
