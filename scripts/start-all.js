@@ -58,6 +58,23 @@ async function shutdown(exitCode = 0) {
 process.on('SIGTERM', () => void shutdown(0));
 process.on('SIGINT', () => void shutdown(0));
 
-console.log('Starting DM Pilot web service and background worker in one Render service.');
-startChild('server', ['server.js']);
-startChild('worker', ['scripts/worker.js']);
+console.log('Applying database migrations before starting DM Pilot services.');
+const migration = spawn(process.execPath, ['scripts/migrate.js'], {
+  env: process.env,
+  stdio: 'inherit'
+});
+migration.on('error', (error) => {
+  console.error('DM Pilot database migration process failed to start:', error.message);
+  void shutdown(1);
+});
+migration.on('exit', (code) => {
+  if (stopping) return;
+  if (code !== 0) {
+    console.error(`DM Pilot database migrations failed (code=${code}); services will not start.`);
+    void shutdown(code ?? 1);
+    return;
+  }
+  console.log('Database migrations complete. Starting DM Pilot web service and worker.');
+  startChild('server', ['server.js']);
+  startChild('worker', ['scripts/worker.js']);
+});
