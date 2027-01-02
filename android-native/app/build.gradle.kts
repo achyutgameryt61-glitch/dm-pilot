@@ -3,7 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-val apiBaseUrl = providers.gradleProperty("DM_PILOT_API_BASE_URL").orElse("https://dm-pilot-wlb4.onrender.com").get()
+// Fail closed in CI and local builds: a runnable tester APK must name its verified staging API explicitly.
+val apiBaseUrl = providers.gradleProperty("DM_PILOT_API_BASE_URL").orElse("https://configure-staging-api.invalid").get()
 require(apiBaseUrl.startsWith("https://")) { "DM_PILOT_API_BASE_URL must use HTTPS." }
 
 // Release signing is optional for CI compile checks, but all four values must
