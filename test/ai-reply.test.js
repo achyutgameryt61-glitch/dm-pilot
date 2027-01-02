@@ -17,6 +17,22 @@ test('builds bounded prompt with owner instructions and untrusted DM', () => {
   assert.equal(messages[1].content, 'Hello');
 });
 
+test('includes bounded prior conversation turns before the latest message', () => {
+  const messages = buildReplyMessages({
+    incomingText: 'I told you my exam is tomorrow.',
+    conversationHistory: [
+      { role: 'user', content: 'I have an exam tomorrow.' },
+      { role: 'assistant', content: 'Good luck! Which subject?' },
+      { role: 'user', content: 'Maths.' }
+    ]
+  });
+  assert.equal(messages.length, 5);
+  assert.equal(messages[1].content, 'I have an exam tomorrow.');
+  assert.equal(messages[2].role, 'assistant');
+  assert.equal(messages[3].content, 'Maths.');
+  assert.equal(messages[4].content, 'I told you my exam is tomorrow.');
+});
+
 test('requires incoming text and AI key', async () => {
   assert.throws(() => buildReplyMessages({ incomingText: ' ' }), /required/);
   await assert.rejects(generateInstagramReply({ incomingText: 'Hi', apiKey: '' }), /AI_API_KEY/);
