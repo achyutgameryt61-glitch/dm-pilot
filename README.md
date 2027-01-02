@@ -41,7 +41,7 @@ Copy `.env.example` to `.env` and configure:
 - `LEGACY_OWNER_LOGIN` and `APP_OWNER_PASSWORD_HASH`: keep `LEGACY_OWNER_LOGIN=true` only while the original private owner must sign in to claim/migrate the legacy workspace. In that mode, provide an `APP_OWNER_PASSWORD_HASH` generated with `npm run owner:hash` in a private terminal; the command masks password input. Store only the salted scrypt hash in the hosting environment, never the password in source control. Normal customer access uses individual customer email/password accounts, not the shared owner password. After the legacy migration is complete and verified, the owner login can be disabled with `LEGACY_OWNER_LOGIN=false`; do not do this before the original workspace is safely claimed. Disabling the flag blocks existing legacy-owner sessions too; rotate `SESSION_SECRET` at the same time to invalidate their stored cookies. To change the owner password, replace the hash and rotate `SESSION_SECRET` to invalidate existing sessions.
 - `META_GRAPH_VERSION`: Graph API version supported by your Meta app, in the strict `vNN.N` format (default in code is `v27.0`); invalid values stop the server and worker at startup.
 - `RESEND_API_KEY` and `EMAIL_FROM`: server-side customer account email delivery for registration verification, verification resend, and password recovery. Configure a sender accepted by the email provider. These values are never sent to web or Android clients; customer account flows remain unavailable when required email configuration is missing.
-- `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`: private AI provider settings; never expose the key to the Android app. Provider URLs must use HTTPS (HTTP is allowed only for localhost development) and cannot include embedded credentials, query parameters, or fragments. AI calls time out after 20 seconds.
+- `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`: private AI provider settings; never expose the key to the Android app. Provider URLs must use HTTPS (HTTP is allowed only for localhost development) and cannot include embedded credentials, query parameters, or fragments. AI calls time out after 60 seconds.
 - Unified Login uses `graph.facebook.com` with the Instagram professional account ID; it does not use Page IDs or `graph.instagram.com`.
 
 ## Meta webhook configuration
@@ -54,14 +54,14 @@ Do not commit real secrets or share them in chat, screenshots, or source files.
 ## Setup
 1. Install dependencies: `npm install`.
 2. Apply the database schema: `npm run db:migrate`.
-3. Start the server: `npm start`.
+3. Start DM Pilot with `npm start`. The start supervisor launches the web server and one background worker as separate child processes in the same service.
 4. Open the app over HTTPS and use the connect flow.
 
 ## Deployment and release limitations
 - The deployed Render service remains on the previous single-owner/base implementation. The customer-account and tenant-isolation draft has not been merged or deployed; do not onboard unrelated customers to the live service.
 - The tenant draft is intended to support one shared service with separate customer logins and private workspaces, but it is not yet approved for external customer use.
 - The database, Meta credentials, encryption key, session secret, and email-provider configuration must be set before customer accounts or OAuth can be used.
-- The worker is a separate process and is not started by the web server. It requires DATABASE_URL, TOKEN_ENCRYPTION_KEY, and AI_API_KEY. Keep it off until webhook delivery, account subscription, AI generation, send behavior, and end-to-end checks are verified. Per-account automation remains false by default.
+- The worker is a separate child process launched by the `npm start` supervisor; it requires DATABASE_URL, TOKEN_ENCRYPTION_KEY, and AI_API_KEY. It records a heartbeat and processes eligible messages, but it only sends when that Instagram account's automation setting is explicitly enabled. Keep every account's automation disabled until webhook delivery, account subscription, AI generation, send behavior, and end-to-end checks are verified. Do not start a second worker alongside the supervised worker unless you intentionally configure and monitor a multi-worker deployment.
 - Android CI can compile an unsigned Release variant when no user-owned signing keystore is configured. Unsigned CI artifacts are test-only. Stable release signing and end-to-end device verification are still required.
 - Meta App Review, Business Verification, and Advanced Access may be required before onboarding accounts outside app-role testers.
 - Hosting/database providers may have free-tier limits, sleep behavior, or expiration policies; verify retention before storing real customer data.
