@@ -1,41 +1,39 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101014">
-  <title>DM Pilot</title>
-  <style>
-    *{box-sizing:border-box}body{margin:0;background:#101014;color:#f5f5f7;font:16px system-ui, sans-serif;min-height:100vh;display:grid;place-items:center;padding:24px}
-    main{width:min(100%,520px);background:#1b1b22;border:1px solid #30303a;border-radius:20px;padding:28px}
-    h1{margin:0 0 8px;font-size:30px}p{color:#b9b9c5;line-height:1.55}.note{padding:14px;background:#272733;border-radius:12px;margin:20px 0}
-    a{color:#b7a5ff}.links{display:flex;gap:18px;flex-wrap:wrap;margin-top:24px;font-size:14px}
-    button{background:#7455e8;color:white;border:0;border-radius:10px;padding:12px 16px;font-weight:600}
-    button:disabled{opacity:.55}
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#09090b">
+<title>DM Pilot — Dashboard</title>
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
-<main>
-  <h1>DM Pilot</h1>
-  <p>Your Instagram messaging assistant dashboard.</p>
-  <div class="note">
-    <strong>Development preview</strong>
-    <p>DM Pilot is still being built. Instagram connection and automatic AI replies are not yet fully implemented. Do not rely on this preview to send or manage messages.</p>
-  </div>
-  <p id="status">Checking app status…</p>
-  <button id="connect" type="button">Connect Instagram</button>
-  <div class="links">
-    <a href="/privacy.html">Privacy Policy</a>
-    <a href="/terms.html">Terms of Service</a>
-  </div>
+<section class="owner-login hidden" id="owner-login" aria-labelledby="owner-login-title"><form class="owner-login-card" id="owner-login-form"><div class="owner-login-brand">DM <span>Pilot</span></div><h1 id="owner-login-title">Welcome back</h1><p>This installation is private. Enter the DM Pilot owner password to continue.</p><label class="field-label" for="owner-password">Owner password</label><input class="owner-password" id="owner-password" name="password" type="password" minlength="12" maxlength="1024" autocomplete="current-password" required><button class="primary owner-login-submit" id="owner-login-submit" type="submit">Unlock dashboard</button><div class="owner-login-error" id="owner-login-error" role="status" aria-live="polite"></div></form></section>
+<main class="shell hidden">
+<header class="top"><div class="brand"><div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M21 3 3.8 10.1c-1.1.5-1.1 1.2.1 1.6l4.4 1.4 1.7 5.1c.3.9.8 1.1 1.4.4L15 14l4.8-9.1c.4-.8-.1-1.2-.8-.8L9.1 11.2" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>DM <span>Pilot</span></div><div class="top-actions"><button class="owner-logout hidden" id="owner-logout" type="button">Log out</button></div></header>
+<div id="home-view"><section class="hero"><h1>Your inbox,<span>on autopilot.</span></h1><p>Smart replies. Powerful automation.<br>Built for Instagram.</p></section>
+<div class="section-kicker">CONTROL CENTER</div>
+<section class="stats" aria-label="Inbox statistics">
+<div class="stat"><svg class="stat-icon" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-6a7.5 7.5 0 1 1 17-3.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 12h.01M12 12h.01M16 12h.01" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><div class="stat-num" id="home-total">—</div><div class="stat-label">Total DMs</div></div>
+<div class="stat"><svg class="stat-icon" viewBox="0 0 24 24" fill="none"><circle cx="9" cy="8" r="3.2" stroke="currentColor" stroke-width="1.8"/><path d="M2.8 19c.4-3.1 2.6-5 6.2-5s5.8 1.9 6.2 5M16 5.2a3 3 0 0 1 0 5.7M17 14.2c2.4.4 3.7 2 4 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><div class="stat-num" id="home-replied">—</div><div class="stat-label">Auto Replied</div></div>
+<div class="stat"><svg class="stat-icon" viewBox="0 0 24 24" fill="none"><path d="M5 19v-5M12 19V9M19 19V4" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg><div class="stat-num" id="home-attention">—</div><div class="stat-label">Needs Attention</div></div>
+</section>
+<section class="card"><div class="account-head"><div class="account-left"><div class="ig-icon"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="4.2" stroke="currentColor" stroke-width="1.8"/><circle cx="17.6" cy="6.7" r="1" fill="currentColor"/></svg></div><div><div class="card-title">Instagram Account</div><div class="sub" id="connection-state">Checking connection…</div></div></div><div class="chevron">›</div></div><p class="card-copy" id="account-copy">Connect your Instagram account to start automating DMs.</p><button class="primary" id="connect">Connect with Meta</button></section>
+<section class="card"><div class="card-head"><div class="automation-title"><svg class="bolt" viewBox="0 0 24 24" fill="currentColor"><path d="M13.1 2 4.8 13.2a.8.8 0 0 0 .6 1.3h5.1l-.6 7.5 9.3-12a.8.8 0 0 0-.6-1.3h-5.2L13.1 2Z"/></svg>Automation Status</div><div class="status-pill"><i class="dot"></i><span id="automation-state">Paused</span></div></div><p class="automation-copy">Checking live automation status…</p><button class="secondary" id="preview-toggle">Enable Automation</button></section>
+<section class="card"><div class="card-head"><div class="automation-title"><svg class="bolt" viewBox="0 0 24 24" fill="none" stroke="#a878f5" stroke-width="1.8"><path d="M3 5h18v14H3z" stroke-linejoin="round"/><path d="m3 7 9 7 9-7" stroke-linejoin="round"/></svg>Inbox Snapshot</div><div class="snapshot-period">Last 24 hours⌄</div></div><div class="snapshot-grid"><div class="snap"><strong id="home-new">—</strong><span>New DMs</span></div><div class="snap"><strong id="home-new-replied">—</strong><span>Auto Replied</span></div><div class="snap"><strong id="home-new-attention">—</strong><span>Need Review</span></div></div></section>
+<p class="live-note">Live account metrics · Connect an account to begin.</p>
+</div>
+<section class="settings-view" id="settings-view"><div class="section-kicker">ACCOUNT SETTINGS</div><div class="card"><div class="card-title">AI reply instructions</div><p class="settings-intro">Tell DM Pilot how replies should sound. These instructions are saved for the connected Instagram account and used by the AI reply engine.</p><label class="field-label" for="reply-instructions">Your instructions</label><textarea class="instructions-box" id="reply-instructions" maxlength="6000" placeholder="Example: Reply in friendly Hinglish, keep messages short, use emojis naturally, and never make promises about prices or delivery."></textarea><div class="settings-hint">Up to 6,000 characters. Never include passwords, access tokens, or private credentials.</div><button class="secondary" id="test-ai" class="test-ai" type="button">Test AI connection</button><div class="save-state" id="ai-test-state" role="status"></div><button class="primary" id="save-instructions">Save instructions</button><div class="save-state" id="settings-state" role="status"></div></div><div class="card"><div class="card-title">Automation safety</div><p class="settings-intro">Automation is OFF by default. Saving reply instructions will not turn on automatic messaging. We will enable it only after the full account and message pipeline is verified.</p><div class="status-pill"><i class="dot"></i>Paused</div></div></section>
+<section class="analytics-view" id="inbox-view"><div class="section-kicker">MESSAGE INBOX</div><div class="card"><div class="card-head"><div class="card-title">Recent incoming DMs</div><button class="secondary" id="refresh-inbox" class="compact-action">Refresh</button></div><p class="settings-intro">Messages received by DM Pilot, newest first. This view does not send or modify messages.</p><div class="message-list" id="message-list"><div class="message-empty">Connect an Instagram account to load messages.</div></div><button class="secondary" id="load-older-inbox" hidden class="load-older-action">Load older messages</button><p class="analytics-empty" id="inbox-note"></p></div></section>
+<section class="analytics-view" id="analytics-view"><div class="section-kicker">PERFORMANCE OVERVIEW</div><div class="card"><div class="card-head"><div class="card-title">Your account activity</div><button class="secondary" id="refresh-analytics" class="compact-action">Refresh</button></div><p class="settings-intro" id="analytics-updated">Metrics are calculated from messages received by DM Pilot.</p><div class="metric-grid"><div class="metric"><strong id="metric-total">—</strong><span>Total incoming DMs</span></div><div class="metric"><strong id="metric-replies">—</strong><span>Confirmed AI replies</span></div><div class="metric"><strong id="metric-new">—</strong><span>New DMs · 24 hours</span></div><div class="metric"><strong id="metric-repliesDay">—</strong><span>AI replies · 24 hours</span></div><div class="metric"><strong id="metric-attention">—</strong><span>Needs attention</span></div><div class="metric"><strong id="metric-attentionDay">—</strong><span>Needs attention · 24 hours</span></div></div><p class="analytics-empty" id="analytics-note">Connect an Instagram account to view its analytics. No sample figures are shown here.</p></div></section>
+<section class="automation-view" id="automation-view"><div class="section-kicker">AUTOMATION CONTROL</div><div class="card"><div class="card-head"><div class="card-title">Automation readiness</div><div class="status-pill"><i class="dot"></i><span id="automation-page-state">Locked</span></div></div><p class="settings-intro" id="automation-summary">DM Pilot keeps automated sending disabled until every safety requirement is verified.</p><div class="readiness-list" id="automation-checks"><div class="message-empty">Connect an Instagram account to check readiness.</div></div><div class="settings-intro automation-lock-note">Automatic sending remains safely locked until webhook delivery, AI generation, and a real Instagram reply have all been verified.</div></div></section>
 </main>
-<script>
-fetch('/api/status').then(r=>r.ok?r.json():Promise.reject()).then(data=>{
-  document.getElementById('status').textContent='App server is responding.';
-}).catch(()=>{
-  document.getElementById('status').textContent='Status unavailable right now. The server may be waking up.';
-});
-document.getElementById('connect').addEventListener('click',()=>{window.location.href='/auth/meta';});
-</script>
-</body>
-</html>
+<nav class="bottom hidden" aria-label="Main navigation">
+<button class="nav active" data-tab="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1Z" stroke-linejoin="round"/></svg>Home</button>
+<button class="nav" data-tab="Inbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v12H8l-4 3V5Z" stroke-linejoin="round"/><path d="M8 9h8M8 13h5" stroke-linecap="round"/></svg>Inbox</button>
+<button class="nav" data-tab="Analytics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V12M10 20V7M16 20V3M22 20H2"/></svg>Analytics</button>
+<button class="nav" data-tab="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.4-2.4L5.3 15a8 8 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.7-1L9 7.3h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.4 2.4-1.4 1.1a8 8 0 0 1-.1 2Z"/></svg>Settings</button>
+<button class="nav" data-tab="Automation"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.1 2 4.8 13.2a.8.8 0 0 0 .6 1.3h5.1l-.6 7.5 9.3-12a.8.8 0 0 0-.6-1.3h-5.2L13.1 2Z"/></svg>Automation</button>
+</nav><div class="toast" id="toast" role="status"></div>
+<script src="app.js" defer></script>
+</body></html>

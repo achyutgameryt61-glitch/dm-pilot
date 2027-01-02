@@ -1,0 +1,52 @@
+name: DM Pilot Core Tests
+
+on:
+  push:
+    branches: ["core/**"]
+  # Branch pushes already run the same suite. Restrict PR runs to initial
+  # creation/reopening to avoid duplicate runs on every branch update.
+  pull_request:
+    branches: [main]
+    types: [opened, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dmpilot_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dmpilot_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/dmpilot_test
+      DM_PILOT_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/dmpilot_test
+      DATABASE_SSL: disable
+      TOKEN_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Apply PostgreSQL migrations
+        run: npm run db:migrate
+      - name: Run core and PostgreSQL integration tests
+        run: npm test

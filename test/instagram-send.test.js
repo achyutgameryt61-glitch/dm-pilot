@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from '../lib/instagram-send.js';
 
-test('enforces the standard 24-hour reply window', () => {
+test('enforces standard 24-hour reply window', () => {
   const now = 2_000_000_000_000;
   assert.equal(isWithinInstagramReplyWindow(now - 60_000, now), true);
   assert.equal(isWithinInstagramReplyWindow(now - 24 * 60 * 60 * 1000 - 1, now), false);
@@ -10,33 +10,57 @@ test('enforces the standard 24-hour reply window', () => {
   assert.equal(isWithinInstagramReplyWindow('bad', now), false);
 });
 
-test('sends a text reply to the Instagram Send API with bearer auth', async () => {
+test('sends via Instagram professional account ID with Unified Login token', async () => {
   let request;
   const result = await sendInstagramTextMessage({
-    instagramAccountId: 'ig-account',
-    recipientId: 'ig-scoped-user',
-    accessToken: 'secret-token',
-    text: 'Hello!',
+    instagramUserId: 'ig-account-1', recipientId: 'ig-scoped-user', accessToken: 'system-user-token', text: 'Hello!',
     fetchImpl: async (url, options) => {
       request = { url: String(url), options, body: JSON.parse(options.body) };
       return { ok: true, json: async () => ({ recipient_id: 'ig-scoped-user', message_id: 'out-1' }) };
     }
   });
-  assert.equal(request.url, 'https://graph.instagram.com/v27.0/ig-account/messages');
-  assert.equal(request.options.headers.authorization, 'Bearer secret-token');
-  assert.deepEqual(request.body, {
-    recipient: { id: 'ig-scoped-user' },
-    message: { text: 'Hello!' }
-  });
+  assert.equal(request.url, 'https://graph.facebook.com/v27.0/ig-account-1/messages');
+  assert.equal(request.options.headers.authorization, 'Bearer system-user-token');
+  assert.equal(request.options.redirect, 'error');
+  assert.deepEqual(request.body, { recipient: { id: 'ig-scoped-user' }, message: { text: 'Hello!' } });
   assert.deepEqual(result, { messageId: 'out-1', recipientId: 'ig-scoped-user' });
 });
 
-test('rejects invalid payloads and provider failures', async () => {
+test('requires Unified Login token and rejects provider errors', async () => {
   await assert.rejects(sendInstagramTextMessage({
-    instagramAccountId: 'a', recipientId: 'b', accessToken: 't', text: ' '
-  }), /non-empty/);
+    instagramUserId: 'ig', recipientId: 'u', accessToken: '', text: 'Hello'
+  }), /Unified Login access token/);
   await assert.rejects(sendInstagramTextMessage({
-    instagramAccountId: 'a', recipientId: 'b', accessToken: 't', text: 'hello',
+    instagramUserId: 'ig', recipientId: 'u', accessToken: 't', text: 'hello',
     fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({ error: { code: 10 } }) })
   }), (error) => error.message === 'Meta Instagram message send failed.' && error.metaCode === 10);
+});
+
+test('rejects messages outside the supported reply window', () => {
+  const now = 2_000_000_000_000;
+  assert.equal(isWithinInstagramReplyWindow(now - 24 * 60 * 60 * 1000, now), true);
+  assert.equal(isWithinInstagramReplyWindow(now - 24 * 60 * 60 * 1000 - 1, now), false);
+  assert.equal(isWithinInstagramReplyWindow(now + 5 * 60 * 1000 + 1, now), false);
+  assert.equal(isWithinInstagramReplyWindow(0, now), false);
+  assert.equal(isWithinInstagramReplyWindow(null, now), false);
+});
+
+test('rejects unsafe reply content and malformed API versions', async () => {
+  const base = { instagramUserId: 'ig', recipientId: 'u', accessToken: 't' };
+  await assert.rejects(sendInstagramTextMessage({ ...base, text: '   ' }), /non-empty Instagram reply/);
+  await assert.rejects(sendInstagramTextMessage({ ...base, text: 'x'.repeat(1001) }), /1000 characters/);
+  await assert.rejects(sendInstagramTextMessage({ ...base, text: 'Hello', graphVersion: 'v27.0/../evil' }), /Invalid Meta Graph API version/);
+});
+
+test('uses a bounded request timeout for Meta message sends', async () => {
+  let receivedSignal;
+  await sendInstagramTextMessage({
+    instagramUserId: 'ig', recipientId: 'u', accessToken: 't', text: 'Hello', timeoutMs: 1234,
+    fetchImpl: async (_url, options) => {
+      receivedSignal = options.signal;
+      return { ok: true, json: async () => ({ message_id: 'out-2' }) };
+    }
+  });
+  assert.ok(receivedSignal instanceof AbortSignal);
+  assert.equal(receivedSignal.aborted, false);
 });

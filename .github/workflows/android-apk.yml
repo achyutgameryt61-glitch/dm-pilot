@@ -2,6 +2,9 @@
 name: Build DM Pilot Dashboard APK
 
 on:
+  push:
+    branches:
+      - 'core/**'
   workflow_dispatch:
 
 permissions:
@@ -14,7 +17,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Verify project ZIP
         run: |
@@ -26,6 +29,12 @@ jobs:
           unzip -q "public/dm-pilot-dashboard-preview-v13(1).zip" -d build-source
           test -f build-source/android/settings.gradle
           test -f build-source/android/app/src/main/assets/index.html
+
+      - name: Install approved dashboard UI
+        run: |
+          cp public/index.html build-source/android/app/src/main/assets/index.html
+          cp public/app.js build-source/android/app/src/main/assets/app.js
+          cp public/app.css build-source/android/app/src/main/assets/app.css
 
       - name: Fix splash background resource
         run: |
