@@ -2,7 +2,7 @@ name: DM Pilot Core Tests
 
 on:
   push:
-    branches: ["core/**"]
+    branches: ["core/**", "security/**"]
   # Branch pushes already run the same suite. Restrict PR runs to initial
   # creation/reopening to avoid duplicate runs on every branch update.
   pull_request:
