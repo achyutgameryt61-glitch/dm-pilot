@@ -254,7 +254,39 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.equal(existingRegistration.response.status, 202);
     assert.equal(newRegistration.response.status, 202);
     assert.deepEqual(existingRegistration.data, newRegistration.data);
+
+    // The generic response is sent only after both commands are durably
+    // stored, while the account lookup and account creation remain deferred.
+    const registrationQueue = await pool.query(
+      `SELECT status, encrypted_payload FROM customer_email_requests
+        WHERE request_key = ANY($1::text[])`,
+      [customerEmailRequestKeys.slice(0, 2)]
+    );
+    assert.equal(registrationQueue.rowCount, 2);
+    assert.ok(registrationQueue.rows.every((row) => row.status === 'pending'));
+    const pendingNewCustomer = await pool.query(
+      'SELECT id FROM customer_users WHERE email_normalized = $1',
+      [newRegistrationEmail]
+    );
+    assert.equal(pendingNewCustomer.rowCount, 0);
+    assert.ok(registrationQueue.rows.every((row) => {
+      const encrypted = JSON.stringify(row.encrypted_payload);
+      return !encrypted.includes(emailA) &&
+        !encrypted.includes(newRegistrationEmail) &&
+        !encrypted.includes('existing-registration-password-123') &&
+        !encrypted.includes('new-registration-password-123') &&
+        encrypted.includes('ciphertext');
+    }));
+
     await waitForEmailCount(1);
+    const completedRegistrationQueue = await pool.query(
+      `SELECT status, encrypted_payload FROM customer_email_requests
+        WHERE request_key = ANY($1::text[])`,
+      [customerEmailRequestKeys.slice(0, 2)]
+    );
+    assert.ok(completedRegistrationQueue.rows.every((row) =>
+      row.status === 'completed' && JSON.stringify(row.encrypted_payload) === '{}'
+    ));
     assert.equal(sentVerificationEmails[0].body.subject, 'Verify your DM Pilot account');
     assert.ok(sentVerificationEmails[0].options.headers['Idempotency-Key']);
     assert.match(sentVerificationEmails[0].body.text, /#verify=/);
@@ -285,6 +317,13 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.equal(resendResponse.response.status, 202);
     assert.equal(unknownResendResponse.response.status, 202);
     assert.deepEqual(resendResponse.data, unknownResendResponse.data);
+    const resendQueue = await pool.query(
+      `SELECT status, encrypted_payload FROM customer_email_requests
+        WHERE request_key = ANY($1::text[])`,
+      [customerEmailRequestKeys.slice(2, 4)]
+    );
+    assert.equal(resendQueue.rowCount, 2);
+    assert.ok(resendQueue.rows.every((row) => row.status === 'pending'));
 
     // Wait for the resend transaction to cancel the original queued token and
     // atomically enqueue its replacement before the test worker drains mail.
@@ -328,7 +367,22 @@ test('HTTP API enforces separate customer sessions and rejects cross-tenant acco
     assert.equal(resetResponse.response.status, 200);
     assert.equal(unknownResetResponse.response.status, 200);
     assert.deepEqual(resetResponse.data, unknownResetResponse.data);
+    const resetQueue = await pool.query(
+      `SELECT status, encrypted_payload FROM customer_email_requests
+        WHERE request_key = ANY($1::text[])`,
+      [customerEmailRequestKeys.slice(4, 6)]
+    );
+    assert.equal(resetQueue.rowCount, 2);
+    assert.ok(resetQueue.rows.every((row) => row.status === 'pending'));
     await waitForEmailCount(3);
+    const completedResetQueue = await pool.query(
+      `SELECT status, encrypted_payload FROM customer_email_requests
+        WHERE request_key = ANY($1::text[])`,
+      [customerEmailRequestKeys.slice(4, 6)]
+    );
+    assert.ok(completedResetQueue.rows.every((row) =>
+      row.status === 'completed' && JSON.stringify(row.encrypted_payload) === '{}'
+    ));
     assert.equal(sentVerificationEmails[2].body.subject, 'Reset your DM Pilot password');
     assert.ok(sentVerificationEmails[2].options.headers['Idempotency-Key']);
     assert.match(sentVerificationEmails[2].body.text, /#reset=/);
