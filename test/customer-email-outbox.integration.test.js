@@ -95,7 +95,7 @@ test('customer email outbox encrypts payloads, retries transient failures and re
     );
     assert.equal(providerCalls.length, 1);
     assert.equal(providerCalls[0].url, 'https://api.resend.com/emails');
-    assert.ok(providerCalls[0].idempotencyKey);
+    assert.ok(providerCalls[0].idempotencyKey.startsWith('dm-pilot/dm-pilot.example.test/verify_email/'));
     assert.match(providerCalls[0].body.text, /#verify=/);
 
     const afterFailure = await pool.query(
