@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { readBoundedInteger, isRecoverySweepDue, getRetryDelaySeconds, isRetryableAiError, getMissingWorkerEnvironment } from '../lib/worker-config.js';
 
 test('uses defaults when worker settings are absent', () => {
