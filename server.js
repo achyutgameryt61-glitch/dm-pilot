@@ -7,7 +7,7 @@ import { RateLimiterMemory, RateLimiterPostgres } from 'rate-limiter-flexible';
 import connectPgSimple from 'connect-pg-simple';
 import { verifyMetaSignature } from './lib/webhook-security.js';
 import { getVerifiedWebhookChallenge } from './lib/meta-webhook-verification.js';
-import { isSameOriginRequest, isValidAppOrigin, isValidMetaRedirectUri } from './lib/request-security.js';
+import { isSameOriginRequest, isValidAppOrigin, isValidMetaRedirectUri, isValidOAuthState } from './lib/request-security.js';
 import { validateMetaGraphVersion } from './lib/meta-graph.js';
 import { extractIncomingMessages } from './lib/webhook-events.js';
 import { buildAutomationReadiness } from './lib/automation-readiness.js';
@@ -546,8 +546,8 @@ app.post('/api/owner/login', requireSameOrigin, async (req, res) => {
   }
 });
 
-app.use('/api', requireWorkspaceAuth);
-app.use('/auth', requireWorkspaceAuth);
+app.use('/api', limitHttpRequests, requireWorkspaceAuth);
+app.use('/auth', limitHttpRequests, requireWorkspaceAuth);
 
 app.post('/api/owner/logout', requireSameOrigin, (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -581,7 +581,7 @@ app.get('/api/status', async (req, res) => {
   }
 });
 
-app.get('/auth/meta', requireSameOrigin, async (req, res) => {
+app.get('/auth/meta', limitHttpRequests, requireSameOrigin, async (req, res) => {
   const missing = configMissing();
   if (missing.length) {
     return res.status(503).send(`DM Pilot setup is incomplete. Missing server configuration: ${missing.join(', ')}`);
@@ -604,22 +604,37 @@ app.get('/auth/meta', requireSameOrigin, async (req, res) => {
   }
 });
 
-app.get('/auth/meta/callback', async (req, res) => {
+app.get('/auth/meta/callback', limitHttpRequests, async (req, res) => {
   try {
-    if (req.query.error) {
-      req.session.oauthState = null;
+    const returnedState = typeof req.query.state === 'string' ? req.query.state : null;
+    const validState = isValidOAuthState(req.session.oauthState, returnedState);
+    if (!validState) {
+      return res.status(400).send('Login was not completed or the security state did not match.');
+    }
+
+    // Consume and persist the one-time state only after the provider's state
+    // matches the session value. Even OAuth error callbacks must prove state.
+    req.session.oauthState = null;
+    await saveSession(req);
+
+    const hasProviderError = Object.prototype.hasOwnProperty.call(req.query, 'error');
+    if (hasProviderError) {
       return res.status(400).send('Instagram connection was cancelled or denied. You can try connecting again.');
     }
-    const expectedState = req.session.oauthState;
-    req.session.oauthState = null;
-    if (!req.query.code || !expectedState || req.query.state !== expectedState) {
-      return res.status(400).send('Login was not completed or the security state did not match.');
+
+    const authorizationCode = typeof req.query.code === 'string' &&
+      req.query.code.length > 0 && req.query.code.length <= 4096 &&
+      !/[\\r\\n\\0]/.test(req.query.code)
+      ? req.query.code
+      : null;
+    if (!authorizationCode) {
+      return res.status(400).send('Login was not completed or the authorization code was invalid.');
     }
 
     await regenerateSessionPreservingOwnerAuth(req);
 
     const token = await exchangeUnifiedLoginCode({
-      code: String(req.query.code),
+      code: authorizationCode,
       appId: process.env.META_APP_ID,
       appSecret: process.env.META_APP_SECRET,
       redirectUri: process.env.META_REDIRECT_URI
