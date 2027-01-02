@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { readBoundedInteger, isRecoverySweepDue, isRetryableAiError } from '../lib/worker-config.js';
+import { readBoundedInteger, isRecoverySweepDue, isRetryableAiError, getMissingWorkerEnvironment } from '../lib/worker-config.js';
 import {
   claimNextWebhookMessage,
   completeWebhookMessage,
@@ -15,11 +15,7 @@ import { generateInstagramReply } from '../lib/ai-reply.js';
 import { isWithinInstagramReplyWindow, sendInstagramTextMessage } from '../lib/instagram-send.js';
 import { validateMetaGraphVersion } from '../lib/meta-graph.js';
 
-const workerMissing = [
-  !process.env.DATABASE_URL && 'DATABASE_URL',
-  !/^[a-f0-9]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || '') && 'TOKEN_ENCRYPTION_KEY',
-  !process.env.AI_API_KEY && 'AI_API_KEY'
-].filter(Boolean);
+const workerMissing = getMissingWorkerEnvironment();
 if (workerMissing.length) throw new Error(`DM Pilot worker cannot start; configure: ${workerMissing.join(', ')}`);
 validateMetaGraphVersion(process.env.META_GRAPH_VERSION || 'v27.0');
 
