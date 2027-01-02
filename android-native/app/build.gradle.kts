@@ -3,8 +3,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-val apiBaseUrl = providers.gradleProperty("DM_PILOT_API_BASE_URL").orElse("https://dm-pilot-wlb4.onrender.com").get()
-require(apiBaseUrl.startsWith("https://")) { "DM_PILOT_API_BASE_URL must use HTTPS." }
+val apiBaseUrlProperty = providers.gradleProperty("DM_PILOT_API_BASE_URL")
+val releaseBuildRequested = gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+require(!releaseBuildRequested || apiBaseUrlProperty.isPresent) {
+    "Set -PDM_PILOT_API_BASE_URL to the buyer installation HTTPS URL before building a distributable release APK."
+}
+val apiBaseUrl = apiBaseUrlProperty.orElse("https://dm-pilot-wlb4.onrender.com").get()
+require(apiBaseUrl.startsWith("https://") && apiBaseUrl.removePrefix("https://").isNotBlank()) {
+    "DM_PILOT_API_BASE_URL must be a valid HTTPS origin."
+}
 
 val releaseStorePath = System.getenv("ANDROID_KEYSTORE_PATH")
 val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
