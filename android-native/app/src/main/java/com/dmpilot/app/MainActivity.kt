@@ -60,6 +60,7 @@ private fun PilotApp(api: DmPilotApi) {
     var page by remember { mutableStateOf("Home") }
     var status by remember { mutableStateOf<DashboardStatus?>(null) }
     var accounts by remember { mutableStateOf<List<InstagramAccountOption>>(emptyList()) }
+    var accountsLoaded by remember { mutableStateOf(false) }
     var inbox by remember { mutableStateOf<List<InboxMessage>>(emptyList()) }
     var inboxHasMore by remember { mutableStateOf(false) }
     var inboxCursor by remember { mutableStateOf<String?>(null) }
@@ -91,9 +92,11 @@ private fun PilotApp(api: DmPilotApi) {
         instructions = ""
         automation = null
         accounts = emptyList()
+        accountsLoaded = false
         try {
             status = api.status()
             accounts = api.availableAccounts()
+            accountsLoaded = true
 
             // Do not trust a stale selected ID if the account was disconnected.
             val selectedAccountIsActive = status?.accountId?.let { selectedId ->
@@ -241,6 +244,7 @@ private fun PilotApp(api: DmPilotApi) {
                                 analytics = null
                                 instructions = ""
                                 accounts = emptyList()
+                                accountsLoaded = false
                                 page = "Home"
                                 loading = false
                             }
@@ -251,6 +255,7 @@ private fun PilotApp(api: DmPilotApi) {
                         automation = automation,
                         inboxCount = inbox.size,
                         accounts = accounts,
+                        accountsLoaded = accountsLoaded,
                         loading = loading,
                         onOpenWeb = {
                             context.startActivity(
@@ -374,6 +379,7 @@ private fun HomeScreen(
     automation: AutomationSummary?,
     inboxCount: Int,
     accounts: List<InstagramAccountOption>,
+    accountsLoaded: Boolean,
     loading: Boolean,
     onOpenWeb: () -> Unit,
     onSelect: (String) -> Unit
@@ -392,6 +398,7 @@ private fun HomeScreen(
                 loading && status == null -> "Checking Instagram connection…"
                 status == null -> "Connection status is unavailable. Check your connection and tap Refresh."
                 status?.connected == true -> "Instagram account connected"
+                !accountsLoaded -> "Connected accounts could not be loaded. Check your connection and tap Refresh."
                 accounts.isNotEmpty() -> "Choose an Instagram account for this app session."
                 else -> "No Instagram account is connected to this workspace."
             },
@@ -406,7 +413,7 @@ private fun HomeScreen(
                 }
             }
         }
-        if (accounts.isEmpty() && status?.connected == false && !loading) {
+        if (accountsLoaded && accounts.isEmpty() && status?.connected == false && !loading) {
             Text("The browser uses a separate session. Sign in there with this same DM Pilot email and password, connect your Instagram account, then return here and tap Refresh.", color = Muted, fontSize = 12.sp)
             OutlinedButton(onClick = onOpenWeb, modifier = Modifier.fillMaxWidth()) {
                 Text("Open secure web dashboard")
