@@ -63,7 +63,7 @@ test('web password reset uses a dedicated form and does not prompt for credentia
   assert.match(script, /setAuthMode\('reset'\)/);
   assert.doesNotMatch(script, /window\.prompt\('Enter a new password/);
   const initializeStart = script.indexOf('async function initializeOwnerAccess()');
-  const customerStatusCheck = script.indexOf("fetch('/api/customer/status'", initializeStart);
+  const customerStatusCheck = script.indexOf("apiFetch('/api/customer/status'", initializeStart);
   const resetPriorityCheck = script.indexOf('if(pendingPasswordResetToken)', initializeStart);
   assert.ok(resetPriorityCheck > initializeStart && resetPriorityCheck < customerStatusCheck,
     'a reset link must keep its form visible even when a customer session already exists');
