@@ -16,6 +16,7 @@
 - Browser responses include anti-framing, MIME-sniffing, referrer, permissions, HSTS-in-production, and Content Security Policy headers.
 - Dashboard scripts and styles are external files so the policy can disallow inline scripts and styles.
 - Every `/api` and `/auth` request passes through a shared PostgreSQL-backed per-IP budget (240 requests per minute by default), including customer endpoints and Meta OAuth. Customer registration, login, email verification, resend, password-reset, and owner-login flows retain their narrower database-backed HMAC-keyed limits. AI test/reply operations also use a separate six-per-minute PostgreSQL-backed budget keyed by IP, workspace, and Instagram account; the limiter fails closed if its shared store is unavailable.
+- Customer verification, resend, and password-reset messages are durably enqueued in PostgreSQL with AES-256-GCM-encrypted recipient/token payloads. A separate worker claims jobs with expiring leases, cancels stale links, retries transient provider errors with bounded backoff, and sends a stable idempotency key to Resend.
 - CI includes production dependency auditing, CodeQL JavaScript analysis, and full-history Gitleaks scanning.
 
 ## Automated checks observed
@@ -31,11 +32,12 @@ These checks are point-in-time results. Re-run them against the exact release co
 
 1. **No independent penetration test has been performed.** Do not market DM Pilot as penetration-tested or “airtight” until an independent assessment is completed.
 2. **Traffic thresholds still need real-world tuning.** The shared per-IP API/OAuth budget is 240 requests per minute and the AI action budget is six per minute per IP/workspace/account. Validate these values against dashboard polling, NAT-shared users, normal bursts, and database load before public onboarding.
-3. **Production and draft capabilities differ.** The deployed core remains a single-owner installation. The unmerged `security/tenant-account-isolation` draft adds separate customer logins and tenant-scoped workspaces, but it is not deployed, independently audited, or approved for public customer onboarding. Do not treat the live single-owner service as a shared multi-customer installation.
-4. **No committed dependency lockfile was present during this review.** CI audits the versions resolved at run time, but a release should commit and audit a reproducible lockfile.
-5. **Production secrets were not inspected.** Before release, verify the actual Render values meet the requirements without sharing their values: SESSION_SECRET at least 32 random bytes; unique 32-byte TOKEN_ENCRYPTION_KEY; valid APP_OWNER_PASSWORD_HASH when `LEGACY_OWNER_LOGIN=true`; Meta and AI secrets kept server-side; PostgreSQL TLS verification enabled.
-6. **Encryption-key rotation and disaster recovery need a documented operational procedure.** Losing TOKEN_ENCRYPTION_KEY makes stored Meta tokens unreadable.
-7. **Meta permissions, app review, and platform-policy compliance are separate from code security.** A secure implementation does not imply Meta approval or permission for public customer use.
+3. **Live email delivery is not yet verified.** The durable outbox and retry worker are implemented in the draft, but the real Resend sender domain, provider idempotency behavior, email deliverability, and worker recovery must be tested with the actual deployment configuration before customer onboarding.
+4. **Production and draft capabilities differ.** The deployed core remains a single-owner installation. The unmerged `security/tenant-account-isolation` draft adds separate customer logins and tenant-scoped workspaces, but it is not deployed, independently audited, or approved for public customer onboarding. Do not treat the live single-owner service as a shared multi-customer installation.
+5. **No committed dependency lockfile was present during this review.** CI audits the versions resolved at run time, but a release should commit and audit a reproducible lockfile.
+6. **Production secrets were not inspected.** Before release, verify the actual Render values meet the requirements without sharing their values: SESSION_SECRET at least 32 random bytes; unique 32-byte TOKEN_ENCRYPTION_KEY; valid APP_OWNER_PASSWORD_HASH when `LEGACY_OWNER_LOGIN=true`; Meta and AI secrets kept server-side; PostgreSQL TLS verification enabled.
+7. **Encryption-key rotation and disaster recovery need a documented operational procedure.** Losing TOKEN_ENCRYPTION_KEY makes stored Meta tokens unreadable.
+8. **Meta permissions, app review, and platform-policy compliance are separate from code security.** A secure implementation does not imply Meta approval or permission for public customer use.
 
 ## Release decision
 
